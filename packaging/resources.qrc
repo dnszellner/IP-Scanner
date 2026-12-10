@@ -1,0 +1,11 @@
+<!DOCTYPE RCC>
+<RCC version="1.0">
+    <qresource prefix="/">
+        <file>icons/openipscanner.svg</file>
+        <file>icons/openipscanner.png</file>
+        <file>icons/openipscanner.ico</file>
+        <file>oui.txt</file>
+        <file alias="LICENSE">../LICENSE</file>
+        <file alias="THIRD_PARTY_NOTICES.md">../THIRD_PARTY_NOTICES.md</file>
+    </qresource>
+</RCC>

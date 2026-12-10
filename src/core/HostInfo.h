@@ -1,0 +1,80 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#pragma once
+
+#include <QDateTime>
+#include <QJsonObject>
+#include <QMetaType>
+#include <QString>
+#include <QVector>
+
+QString ipToString(quint32 ip);
+quint32 ipFromString(const QString &text, bool *ok = nullptr);
+
+/// Strip ASCII/Unicode control characters, Bidi override/spoofing codepoints,
+/// and enforce a maximum length on untrusted network or file strings.
+QString sanitizeNetworkText(const QString &input, int maxLen = 253);
+
+/// An open TCP service detected on a host.
+struct ServiceInfo
+{
+    quint16 port = 0;
+    QString name;   ///< e.g. "HTTP", "SSH"
+    QString detail; ///< banner, HTTP title, server header ...
+
+    bool operator==(const ServiceInfo &other) const
+    {
+        return port == other.port && name == other.name && detail == other.detail;
+    }
+    bool operator!=(const ServiceInfo &other) const { return !(*this == other); }
+};
+
+/// A shared folder or printer published via SMB.
+struct ShareInfo
+{
+    QString name;
+    QString remark;
+    bool printer = false;
+
+    bool operator==(const ShareInfo &other) const
+    {
+        return name == other.name && remark == other.remark && printer == other.printer;
+    }
+    bool operator!=(const ShareInfo &other) const { return !(*this == other); }
+};
+
+enum class HostStatus { Unknown = 0, Alive = 1, Dead = 2 };
+
+/// Everything we learned about one IP address.
+struct HostInfo
+{
+    quint32 ip = 0;
+    HostStatus status = HostStatus::Unknown;
+    int rttMs = -1;
+    QString detectedBy; ///< "ICMP", "ARP", "TCP", "Local"
+    bool isLocalMachine = false;
+
+    QString hostName;    ///< best available name
+    QString dnsName;
+    QString netbiosName;
+    QString netbiosUser;
+    QString workgroup;
+    QString mdnsName;
+
+    QString mac;
+    QString vendor;
+    QString comment;
+
+    QVector<ServiceInfo> services;
+    QVector<ShareInfo> shares;
+    QDateTime lastSeen;
+
+    QString ipString() const { return ipToString(ip); }
+    QString displayName() const;
+    bool hasService(quint16 port) const;
+    const ServiceInfo *service(quint16 port) const;
+
+    QJsonObject toJson() const;
+    static HostInfo fromJson(const QJsonObject &obj);
+};
+
+Q_DECLARE_METATYPE(HostInfo)

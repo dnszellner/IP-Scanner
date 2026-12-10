@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>org.openipscanner.OpenIPScanner</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+  <name>OpenIPScanner</name>
+  <summary>IP and network scanner</summary>
+  <developer id="io.github.dxsty98">
+    <name>dxsty98 &amp; Open IP Scanner Contributors</name>
+  </developer>
+  <url type="homepage">https://github.com/dxsty98/IP-Scanner</url>
+  <url type="vcs-browser">https://github.com/dxsty98/IP-Scanner</url>
+  <description>
+    <p>
+      OpenIPScanner is a network scanner for Linux and Windows.
+    </p>
+    <p>Features include:</p>
+    <ul>
+      <li>Multi-threaded ICMP, ARP, and TCP subnet scanning</li>
+      <li>Automatic local subnet range detection</li>
+      <li>NetBIOS names, workgroup, and logged-on user discovery</li>
+      <li>Multicast DNS (mDNS / RFC 6762) hostname resolution</li>
+      <li>Hardware manufacturer identification via IEEE MAC OUI database</li>
+      <li>SMB shared folders and printer discovery</li>
+      <li>Remote access launcher (RDP, SSH, Telnet, VNC, HTTP/HTTPS, FTP)</li>
+      <li>Wake-on-LAN and remote shutdown controls</li>
+      <li>Export results to CSV, HTML, XML, and JSON</li>
+    </ul>
+  </description>
+  <launchable type="desktop-id">org.openipscanner.OpenIPScanner.desktop</launchable>
+  <provides>
+    <binary>openipscanner</binary>
+  </provides>
+  <content_rating type="oars-1.1" />
+  <releases>
+    <release version="1.0.0" date="2026-12-10" />
+  </releases>
+</component>

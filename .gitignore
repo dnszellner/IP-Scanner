@@ -1,0 +1,7 @@
+build/
+build-verify/
+release/
+.vscode/
+*.log
+cmake-build-*/
+CMakeUserPresets.json

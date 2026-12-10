@@ -1,0 +1,153 @@
+name: Build Binaries & Standalone
+
+on:
+  # 1. Erzeugt den manuellen "Run workflow"-Button auf GitHub
+  workflow_dispatch:
+    inputs:
+      version_tag:
+        description: 'Optional: Release-Tag erstellen (z. B. v1.0.0, leer lassen für reinen Test-Build)'
+        required: false
+        default: ''
+  # 2. Baut automatisch, wenn du einen Git-Tag wie v1.0.0 pushst
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: read
+
+jobs:
+  # ==========================================
+  # JOB 1: WINDOWS (Standard + Standalone EXE)
+  # ==========================================
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Code auschecken
+        uses: actions/checkout@v5
+
+      - name: Qt installieren
+        uses: Jurplel/install-qt-action@v4
+        with:
+          version: '6.8.0' # <-- Hier deine exakte Qt-Version eintragen
+          arch: 'win64_msvc2022_64'
+          cache: true
+
+      - name: CMake konfigurieren & bauen (MSVC x64)
+        shell: pwsh
+        run: |
+          $vsPath = &(Join-Path ${env:ProgramFiles(x86)} "Microsoft Visual Studio\Installer\vswhere.exe") -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          Import-Module (Join-Path $vsPath "Common7\Tools\Microsoft.VisualStudio.DevShell.dll")
+          Enter-VsDevShell -VsInstallPath $vsPath -SkipAutomaticLocation -DevCmdArguments "-arch=x64 -host_arch=x64"
+          cmake -B build -DCMAKE_BUILD_TYPE=Release -GNinja -DCMAKE_C_COMPILER=cl -DCMAKE_CXX_COMPILER=cl
+          cmake --build build --config Release
+
+      - name: Unit-Tests ausführen (CTest)
+        shell: pwsh
+        run: ctest --test-dir build --output-on-failure
+
+      - name: Standalone-Binary & Lizenzpaket bereitstellen
+        shell: pwsh
+        run: |
+          if (Test-Path "release/OpenIPScanner-Standalone.exe") {
+            Copy-Item "release/OpenIPScanner-Standalone.exe" "./OpenIPScanner-Windows-Standalone.exe"
+          } elseif (Test-Path "build/OpenIPScanner-Standalone.exe") {
+            Copy-Item "build/OpenIPScanner-Standalone.exe" "./OpenIPScanner-Windows-Standalone.exe"
+          }
+          $stageDir = @('build/standalone_stage/Release', 'build/standalone_stage/RelWithDebInfo', 'build/standalone_stage') |
+            Where-Object { Test-Path (Join-Path $_ 'openipscanner.exe') } |
+            Select-Object -First 1
+          if ($stageDir) {
+            Compress-Archive -Path (Join-Path $stageDir '*') -DestinationPath "./OpenIPScanner-Windows-Binary.zip" -Force
+          } elseif (Test-Path "release/openipscanner.exe") {
+            Compress-Archive -Path "release/openipscanner.exe", "LICENSE", "THIRD_PARTY_NOTICES.md" -DestinationPath "./OpenIPScanner-Windows-Binary.zip" -Force
+          }
+
+      - name: Windows-Binaries als Artifact hochladen
+        uses: actions/upload-artifact@v7
+        with:
+          name: Windows-Binaries
+          path: |
+            OpenIPScanner-Windows-Standalone.exe
+            OpenIPScanner-Windows-Binary.zip
+            LICENSE
+            THIRD_PARTY_NOTICES.md
+
+  # ==========================================
+  # JOB 2: LINUX (Binary & AppImage)
+  # ==========================================
+  build-linux:
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Code auschecken
+        uses: actions/checkout@v5
+
+      - name: Abhängigkeiten installieren
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential cmake ninja-build libgl1-mesa-dev fuse libfuse2 patchelf flatpak
+
+      - name: Qt installieren
+        uses: Jurplel/install-qt-action@v4
+        with:
+          version: '6.8.0' # <-- Hier deine exakte Qt-Version eintragen
+          cache: true
+
+      - name: Linux-Build / AppImage ausführen
+        run: |
+          chmod +x packaging/linux/build-appimage.sh packaging/linux/build-flatpak.sh
+          cmake -B build -DCMAKE_BUILD_TYPE=Release -GNinja
+          cmake --build build --config Release
+
+      - name: Unit-Tests ausführen (CTest)
+        run: ctest --test-dir build --output-on-failure
+
+      - name: Linux-Binary mit Lizenzdokumenten verpacken
+        run: |
+          mkdir -p dist-linux
+          cp -f release/openipscanner LICENSE THIRD_PARTY_NOTICES.md dist-linux/
+          tar -czf release/OpenIPScanner-Linux-Binary.tar.gz -C dist-linux .
+
+      - name: Linux-Pakete (Binary-Archiv, AppImage & Flatpak) als Artifact hochladen
+        uses: actions/upload-artifact@v7
+        with:
+          name: Linux-Binaries
+          path: |
+            release/OpenIPScanner-Linux-Binary.tar.gz
+            release/*.AppImage
+            release/*.flatpak
+            LICENSE
+            THIRD_PARTY_NOTICES.md
+
+  # ==========================================
+  # JOB 3: GITHUB RELEASE ERSTELLEN
+  # ==========================================
+  release:
+    needs: [build-windows, build-linux]
+    if: github.ref_type == 'tag' || inputs.version_tag != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Code auschecken
+        uses: actions/checkout@v5
+
+      - name: Alle gebauten Binaries herunterladen
+        uses: actions/download-artifact@v8
+        with:
+          path: artifacts
+          pattern: '*-Binaries'
+
+      - name: GitHub Release veröffentlichen (gh CLI)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG_NAME: ${{ inputs.version_tag || github.ref_name }}
+        run: |
+          mapfile -t FILES < <(find artifacts -type f ! -name 'LICENSE' ! -name 'THIRD_PARTY_NOTICES.md')
+          FILES+=("LICENSE" "THIRD_PARTY_NOTICES.md")
+          if gh release view "$TAG_NAME" >/dev/null 2>&1; then
+            gh release delete-asset "$TAG_NAME" "OpenIPScanner-Windows-Portable.zip" --yes 2>/dev/null || true
+            gh release upload "$TAG_NAME" "${FILES[@]}" --clobber
+          else
+            gh release create "$TAG_NAME" "${FILES[@]}" --title "$TAG_NAME" --generate-notes --target "${{ github.sha }}"
+          fi

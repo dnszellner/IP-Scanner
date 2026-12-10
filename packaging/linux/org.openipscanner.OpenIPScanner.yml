@@ -1,0 +1,24 @@
+app-id: org.openipscanner.OpenIPScanner
+runtime: org.kde.Platform
+runtime-version: '6.9'
+sdk: org.kde.Sdk
+command: openipscanner
+finish-args:
+  - --share=network
+  - --share=ipc
+  - --socket=wayland
+  - --socket=x11
+  - --device=dri
+  - --filesystem=host
+  - --talk-name=org.freedesktop.Flatpak
+  - --talk-name=com.canonical.AppMenu.Registrar
+modules:
+  - name: openipscanner
+    buildsystem: cmake-ninja
+    config-opts:
+      - -DCMAKE_BUILD_TYPE=Release
+      - -DBUILD_STANDALONE_APPIMAGE=OFF
+      - -DBUILD_STANDALONE_FLATPAK=OFF
+    sources:
+      - type: dir
+        path: ../..

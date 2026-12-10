@@ -1,0 +1,12 @@
+[Desktop Entry]
+Name=OpenIPScanner
+GenericName=IP and Network Scanner
+Comment=IP and network scanner
+Exec=openipscanner %U
+Icon=org.openipscanner.OpenIPScanner
+Terminal=false
+Type=Application
+Categories=Network;System;Security;
+Keywords=ip;scanner;network;lan;port;ping;arp;netbios;smb;wol;
+StartupNotify=true
+StartupWMClass=openipscanner

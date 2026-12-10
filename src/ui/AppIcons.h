@@ -1,0 +1,66 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#pragma once
+
+#include <QIcon>
+#include <QPixmap>
+
+class AppIcons
+{
+public:
+    static QIcon appIcon();
+    static QIcon hostAlive();
+    static QIcon hostDead();
+    static QIcon hostLocal();
+    static QIcon router();
+    static QIcon printer();
+    static QIcon sharedFolder();
+    static QIcon http();
+    static QIcon https();
+    static QIcon rdp();
+    static QIcon ssh();
+    static QIcon telnet();
+    static QIcon ftp();
+    static QIcon vnc();
+    static QIcon eye();
+    static QIcon play();
+    static QIcon pause();
+    static QIcon stop();
+    static QIcon continuous();
+    static QIcon network();
+    static QIcon star();
+    static QIcon starOff();
+    static QIcon settings();
+    static QIcon openFile();
+    static QIcon exportIcon();
+    static QIcon csvFile();
+    static QIcon htmlFile();
+    static QIcon xmlFile();
+    static QIcon jsonFile();
+    static QIcon exitApp();
+    static QIcon clear();
+    static QIcon expandAll();
+    static QIcon collapseAll();
+    static QIcon tools();
+    static QIcon ping();
+    static QIcon traceroute();
+    static QIcon wakeOnLan();
+    static QIcon shutdown();
+    static QIcon theme();
+    static QIcon themeSystem();
+    static QIcon themeLight();
+    static QIcon themeDark();
+    static QIcon styleNative();
+    static QIcon languageSystem();
+    static QIcon languageEn();
+    static QIcon languageDe();
+    static QIcon languageNl();
+    static QIcon languageForCode(const QString &isoCode);
+    static QIcon results();
+    static QIcon autoDetect();
+    static QIcon license();
+    static QIcon qtLogo();
+    static QIcon hamburger();
+    static QIcon info();
+    static QIcon copy();
+    static QIcon comment();
+};
