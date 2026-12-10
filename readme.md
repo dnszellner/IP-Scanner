@@ -95,6 +95,21 @@ ctest --test-dir build --output-on-failure
 
 Licensed under the **GNU General Public License v3.0 or later (`GPL-3.0-or-later`)** — see [LICENSE](LICENSE) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
+### Extracting Standalone Packages (Qt LGPLv3 / GPLv3)
+
+OpenIPScanner dynamically links against unmodified Qt libraries. To inspect, modify, or replace the bundled Qt shared libraries in the single-file standalone packages:
+
+- **Windows (`OpenIPScanner-Standalone.exe` / `OpenIPScanner-Windows-Standalone.exe`):**
+  ```powershell
+  OpenIPScanner-Standalone.exe --extract <target_folder>
+  ```
+  Extracts `openipscanner.exe`, all Qt `.dll` libraries, plugins, and license files to `<target_folder>` (defaults to `OpenIPScanner-Extracted`; add `--quiet` or `-q` to suppress the confirmation dialog).
+- **Linux (`OpenIPScanner-x86_64.AppImage`):**
+  ```bash
+  ./OpenIPScanner-x86_64.AppImage --appimage-extract
+  ```
+  Extracts the application and all bundled Qt `.so` libraries into `squashfs-root/`.
+
 ## Disclaimer
 
 - **No Warranty:** This software, its documentation, and all scan results or displayed information are provided "as is", without warranty of any kind (express or implied) and without guarantee of accuracy, completeness, or fitness for any purpose.
