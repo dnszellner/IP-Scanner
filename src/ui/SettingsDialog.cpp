@@ -83,7 +83,7 @@ void SettingsDialog::showHelpAndAboutDialog(QWidget *parent)
         QStringLiteral("<h2>OpenIPScanner %1</h2>").arg(QStringLiteral(APP_VERSION).toHtmlEscaped())
         + tr("<p>Network scanner for Windows &amp; Linux.<br>"
              "Copyright &copy; 2026 Open IP Scanner Contributors &mdash; "
-             "<a href=\"%1\">github.com/dxsty98/IP-Scanner</a></p>").arg(homepage),
+             "<a href=\"%1\">github.com/dnszellner/IP-Scanner</a></p>").arg(homepage),
         &dlg);
     titleLabel->setWordWrap(true);
     titleLabel->setOpenExternalLinks(true);

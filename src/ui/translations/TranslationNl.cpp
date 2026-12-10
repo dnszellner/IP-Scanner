@@ -267,8 +267,8 @@ const TranslationMap &dutchCatalog()
 
         // Help & About Dialog
         {"Help & About OpenIPScanner", QStringLiteral("Hulp & over OpenIPScanner")},
-        {"<p>Network scanner for Windows &amp; Linux.<br>Copyright &copy; 2026 Open IP Scanner Contributors &mdash; <a href=\"%1\">github.com/dxsty98/IP-Scanner</a></p>",
-         QStringLiteral("<p>Netwerkscanner voor Windows &amp; Linux.<br>Copyright &copy; 2026 Open IP Scanner Contributors &mdash; <a href=\"%1\">github.com/dxsty98/IP-Scanner</a></p>")},
+        {"<p>Network scanner for Windows &amp; Linux.<br>Copyright &copy; 2026 Open IP Scanner Contributors &mdash; <a href=\"%1\">github.com/dnszellner/IP-Scanner</a></p>",
+         QStringLiteral("<p>Netwerkscanner voor Windows &amp; Linux.<br>Copyright &copy; 2026 Open IP Scanner Contributors &mdash; <a href=\"%1\">github.com/dnszellner/IP-Scanner</a></p>")},
         {"Quick Guide && Features", QStringLiteral("Snelstartgids && functies")},
         {"Quick Guide & Features", QStringLiteral("Snelstartgids && functies")},
         {"<b>Supported IP Range Formats:</b>"

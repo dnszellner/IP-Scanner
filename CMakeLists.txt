@@ -6,7 +6,7 @@ endif()
 project(OpenIPScanner
     VERSION 1.0.0
     DESCRIPTION "Network scanner for Windows and Linux"
-    HOMEPAGE_URL "https://github.com/dxsty98/IP-Scanner"
+    HOMEPAGE_URL "https://github.com/dnszellner/IP-Scanner"
     LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)

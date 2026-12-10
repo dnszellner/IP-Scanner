@@ -5,11 +5,11 @@
   <project_license>GPL-3.0-or-later</project_license>
   <name>OpenIPScanner</name>
   <summary>IP and network scanner</summary>
-  <developer id="io.github.dxsty98">
-    <name>dxsty98 &amp; Open IP Scanner Contributors</name>
+  <developer id="io.github.dnszellner">
+    <name>dnszellner &amp; Open IP Scanner Contributors</name>
   </developer>
-  <url type="homepage">https://github.com/dxsty98/IP-Scanner</url>
-  <url type="vcs-browser">https://github.com/dxsty98/IP-Scanner</url>
+  <url type="homepage">https://github.com/dnszellner/IP-Scanner</url>
+  <url type="vcs-browser">https://github.com/dnszellner/IP-Scanner</url>
   <description>
     <p>
       OpenIPScanner is a network scanner for Linux and Windows.

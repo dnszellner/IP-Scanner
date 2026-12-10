@@ -24,7 +24,7 @@ The complete source code for the Qt Toolkit is available from The Qt Company at:
 - https://download.qt.io/archive/qt/
 - https://code.qt.io/cgit/qt/
 
-If you require assistance obtaining the Corresponding Source for the exact Qt libraries distributed with an official OpenIPScanner binary release under GPLv3 Section 6 / LGPLv3 Section 4, please open an issue or inquiry at https://github.com/dxsty98/IP-Scanner.
+If you require assistance obtaining the Corresponding Source for the exact Qt libraries distributed with an official OpenIPScanner binary release under GPLv3 Section 6 / LGPLv3 Section 4, please open an issue or inquiry at https://github.com/dnszellner/IP-Scanner.
 
 ### Third-Party Components Bundled Inside Qt
 The Qt runtime libraries incorporate several open-source components governed by permissive licenses:
@@ -117,7 +117,7 @@ Standalone Linux packages (`OpenIPScanner-x86_64.AppImage` and `OpenIPScanner-x8
 - **No Warranty & No Guarantee**: OpenIPScanner, its documentation, and all scan results or displayed information are provided "as is", without warranty of any kind (express or implied) and without guarantee of accuracy, completeness, or fitness for a particular purpose. All information is provided without guarantee.
 - **No Liability**: In no event shall the author or contributors be liable for any direct, indirect, incidental, special, or consequential damages, data loss, service or network disruptions, or legal consequences arising out of the use or misuse of this software. Use of this software is entirely at your own risk.
 - **Authorized & Lawful Use Only**: OpenIPScanner is a network administration and diagnostic utility intended strictly for use on networks that you own or are explicitly authorized to scan and administer. Using this software for hacking, unauthorized network scanning, port probing, unauthorized access, or any other illegal activity is strictly prohibited.
-- **Trademark & Affiliation Disclaimer**: OpenIPScanner is an independent open-source project (`https://github.com/dxsty98/IP-Scanner`) and is not affiliated with, endorsed by, or sponsored by Microsoft Corporation, Apple Inc., The Qt Company Ltd., or any hardware manufacturer listed in the IEEE OUI database. All product names, logos, brands, and registered trademarks mentioned in documentation or hardware vendor lookup tables are the property of their respective owners and are used strictly for technical identification and interoperability purposes.
+- **Trademark & Affiliation Disclaimer**: OpenIPScanner is an independent open-source project (`https://github.com/dnszellner/IP-Scanner`) and is not affiliated with, endorsed by, or sponsored by Microsoft Corporation, Apple Inc., The Qt Company Ltd., or any hardware manufacturer listed in the IEEE OUI database. All product names, logos, brands, and registered trademarks mentioned in documentation or hardware vendor lookup tables are the property of their respective owners and are used strictly for technical identification and interoperability purposes.
 
 ---
 
