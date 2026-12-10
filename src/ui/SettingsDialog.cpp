@@ -158,6 +158,7 @@ void SettingsDialog::showHelpAndAboutDialog(QWidget *parent)
             "<p>Licensed under the <b>GNU General Public License v3.0 or later (GPLv3+)</b>.</p>"
             "<p><b>Disclaimer (No Warranty &amp; No Liability):</b> This software, its documentation, and all scan results or displayed information are provided &quot;as is&quot;, without warranty of any kind and without guarantee of accuracy or completeness. The author and contributors assume no liability whatsoever for any damages, data loss, network disruptions, or legal consequences arising from the use or misuse of this software. Use is entirely at your own risk.</p>"
             "<p><b>Authorized &amp; Lawful Use Only:</b> OpenIPScanner is intended strictly for legitimate network administration and diagnostics on networks you own or are explicitly authorized to scan. Using this software for hacking, unauthorized scanning or access, or any illegal activity is strictly prohibited.</p>"
+            "<p><b>AI-Assisted Development:</b> This project was developed with the assistance of Google Gemini. While reviewed and tested, AI-assisted code and documentation may still contain errors or unexpected behavior.</p>"
             "<p><b>Third-Party Components:</b></p>"
             "<ul>"
             "  <li><b>Qt Toolkit</b> &mdash; Copyright &copy; The Qt Company Ltd. and contributors (LGPLv3 / GPLv3).</li>"
