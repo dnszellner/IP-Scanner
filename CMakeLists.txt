@@ -129,6 +129,31 @@ endif()
 if(WIN32)
     target_link_libraries(${APP_TARGET} PRIVATE dwmapi)
 
+    option(BUILD_WINDOWS_INSTALLER "Automatically build Windows NSIS installer during compilation" ON)
+
+    set(MAKENSIS_EXECUTABLE "")
+    if(BUILD_WINDOWS_INSTALLER)
+        set(_pf86_env "ProgramFiles(x86)")
+        find_program(MAKENSIS_EXECUTABLE NAMES makensis
+            HINTS
+                "$ENV{${_pf86_env}}/NSIS"
+                "$ENV{ProgramFiles}/NSIS"
+                "$ENV{LOCALAPPDATA}/Programs/NSIS"
+                "$ENV{ChocolateyInstall}/bin"
+            PATHS
+                "C:/Program Files (x86)/NSIS"
+                "C:/Program Files/NSIS"
+        )
+        if(MAKENSIS_EXECUTABLE)
+            message(STATUS "Found makensis: ${MAKENSIS_EXECUTABLE}")
+            file(TO_NATIVE_PATH "${CMAKE_CURRENT_SOURCE_DIR}" WIN_SOURCE_DIR)
+            set(NSIS_INSTALLER_SCRIPT "${CMAKE_CURRENT_BINARY_DIR}/installer.nsi")
+            configure_file(packaging/windows/installer.nsi.in "${NSIS_INSTALLER_SCRIPT}" @ONLY)
+        else()
+            message(WARNING "makensis (NSIS 3) not found; OpenIPScanner-Setup.exe will not be built.")
+        endif()
+    endif()
+
     set(CMAKE_INSTALL_SYSTEM_RUNTIME_LIBS_SKIP TRUE)
     include(InstallRequiredSystemLibraries)
 
@@ -199,6 +224,27 @@ if(WIN32)
             set(_windeployqt_compiler_flag "--compiler-runtime")
         endif()
 
+        set(_nsis_installer_cmds "")
+        set(_nsis_comment_suffix "")
+        if(BUILD_WINDOWS_INSTALLER AND MAKENSIS_EXECUTABLE)
+            set(NSIS_GEN_DIR "${CMAKE_CURRENT_BINARY_DIR}/nsis_gen/$<CONFIG>")
+            file(TO_NATIVE_PATH "${NSIS_GEN_DIR}" _nsis_gen_dir_native)
+            file(TO_NATIVE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/release/OpenIPScanner-Setup.exe" _nsis_out_file_native)
+            file(TO_NATIVE_PATH "${NSIS_INSTALLER_SCRIPT}" _nsis_script_native)
+            set(_nsis_installer_cmds
+                COMMAND "${CMAKE_COMMAND}"
+                        "-DSTAGE_DIR=${STANDALONE_STAGE_DIR}"
+                        "-DOUT_DIR=${NSIS_GEN_DIR}"
+                        -P "${CMAKE_CURRENT_SOURCE_DIR}/packaging/windows/generate_nsis_file_lists.cmake"
+                COMMAND "${MAKENSIS_EXECUTABLE}"
+                        /V2
+                        "/DNSIS_GEN_DIR=${_nsis_gen_dir_native}"
+                        "/DOUT_FILE=${_nsis_out_file_native}"
+                        "${_nsis_script_native}"
+            )
+            set(_nsis_comment_suffix " and Windows installer (OpenIPScanner-Setup.exe)")
+        endif()
+
         add_custom_command(TARGET ${APP_TARGET} POST_BUILD
             COMMAND "${WINDEPLOYQT_EXECUTABLE}"
                     --no-translations
@@ -230,25 +276,19 @@ if(WIN32)
                     --dir "${STANDALONE_STAGE_DIR}"
                     "${STANDALONE_STAGE_DIR}/openipscanner.exe"
             COMMAND "${CMAKE_COMMAND}" -E make_directory "${CMAKE_CURRENT_SOURCE_DIR}/release"
-            COMMAND "${CMAKE_COMMAND}" -E copy_if_different
-                    "$<TARGET_FILE:${APP_TARGET}>"
+            COMMAND "${CMAKE_COMMAND}" -E remove -f
                     "${CMAKE_CURRENT_SOURCE_DIR}/release/openipscanner.exe"
             COMMAND "$<TARGET_FILE:standalone_packer>"
                     "$<TARGET_FILE:standalone_stub>"
                     "${STANDALONE_STAGE_DIR}"
                     "${CMAKE_CURRENT_SOURCE_DIR}/release/OpenIPScanner-Standalone.exe"
+            ${_nsis_installer_cmds}
             COMMAND "${CMAKE_COMMAND}" -E remove -f
                     "${CMAKE_CURRENT_SOURCE_DIR}/OpenIPScanner-Standalone.exe"
-            COMMENT "Bundling Qt runtime and saving executables to release/..."
+            COMMENT "Bundling Qt runtime, standalone executable${_nsis_comment_suffix} into release/..."
         )
     else()
-        add_custom_command(TARGET ${APP_TARGET} POST_BUILD
-            COMMAND "${CMAKE_COMMAND}" -E make_directory "${CMAKE_CURRENT_SOURCE_DIR}/release"
-            COMMAND "${CMAKE_COMMAND}" -E copy_if_different
-                    "$<TARGET_FILE:${APP_TARGET}>"
-                    "${CMAKE_CURRENT_SOURCE_DIR}/release/openipscanner.exe"
-            COMMENT "Saving openipscanner.exe to release/..."
-        )
+        message(WARNING "windeployqt not found; Windows release packages (OpenIPScanner-Setup.exe and OpenIPScanner-Standalone.exe) will not be created.")
     endif()
 elseif(UNIX AND NOT APPLE)
     option(BUILD_STANDALONE_APPIMAGE "Automatically build standalone .AppImage during compilation" ON)
@@ -382,11 +422,14 @@ set(CPACK_RESOURCE_FILE_LICENSE "${CMAKE_CURRENT_SOURCE_DIR}/LICENSE")
 set(CPACK_PACKAGE_EXECUTABLES "openipscanner" "OpenIPScanner")
 
 if(WIN32)
-    set(CPACK_GENERATOR "ZIP;NSIS")
+    set(CPACK_GENERATOR "NSIS")
     set(CPACK_NSIS_DISPLAY_NAME "OpenIPScanner")
     set(CPACK_NSIS_PACKAGE_NAME "OpenIPScanner")
     set(CPACK_NSIS_ENABLE_UNINSTALL_BEFORE_INSTALL ON)
     set(CPACK_NSIS_INSTALLED_ICON_NAME "openipscanner.exe")
+    set(CPACK_NSIS_MUI_ICON "${CMAKE_CURRENT_SOURCE_DIR}/packaging/icons/openipscanner.ico")
+    set(CPACK_NSIS_MUI_UNIICON "${CMAKE_CURRENT_SOURCE_DIR}/packaging/icons/openipscanner.ico")
+    set(CPACK_NSIS_URL_INFO_ABOUT "${PROJECT_HOMEPAGE_URL}")
 else()
     set(CPACK_GENERATOR "TGZ;DEB")
     set(CPACK_DEBIAN_PACKAGE_SECTION "net")

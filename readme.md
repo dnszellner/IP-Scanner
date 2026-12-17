@@ -17,6 +17,7 @@ Fast, multi-threaded IPv4 network scanner for Windows and Linux built with C++17
 - C++17 compiler (MSVC 2022, MinGW-w64, GCC, or Clang)
 - CMake 3.16+
 - Qt 6 (recommended) or Qt 5.15 — components: `Widgets`, `Network` (`Test` optional for unit tests)
+- On Windows (optional): NSIS 3 (`makensis`) to build `OpenIPScanner-Setup.exe` (disable with `-DBUILD_WINDOWS_INSTALLER=OFF`)
 
 On Windows, the required system libraries (`iphlpapi`, `ws2_32`, `netapi32`, `dwmapi`, `cabinet`, `shell32`, `user32`) are included with the Windows SDK and MinGW-w64.
 
@@ -44,7 +45,7 @@ cmake -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="C:/Qt/6.8.0/msvc2
 cmake --build build --config Release
 ```
 
-Outputs in `release/`: `openipscanner.exe` and the self-contained single-file `OpenIPScanner-Standalone.exe` (packed automatically via `windeployqt`).
+Outputs in `release/`: `OpenIPScanner-Setup.exe` (Windows installer built via `windeployqt` + NSIS 3; supports silent installation via `/S`, `/AllUsers`, `/CurrentUser`, and `/D=<path>`) and the self-contained single-file `OpenIPScanner-Standalone.exe` (packed automatically via `windeployqt`).
 
 ### Linux
 
@@ -99,7 +100,9 @@ Licensed under the **GNU General Public License v3.0 or later (`GPL-3.0-or-later
 
 OpenIPScanner dynamically links against unmodified Qt libraries. To inspect, modify, or replace the bundled Qt shared libraries in the single-file standalone packages:
 
-- **Windows (`OpenIPScanner-Standalone.exe` / `OpenIPScanner-Windows-Standalone.exe`):**
+- **Windows Installer (`OpenIPScanner-Setup.exe` / `OpenIPScanner-Windows-Setup.exe`):**
+  Installs `openipscanner.exe`, all Qt `.dll` libraries, plugins, and license files directly unpacked into the chosen installation directory so any Qt library can be inspected or replaced in place.
+- **Windows Single-File Standalone (`OpenIPScanner-Standalone.exe` / `OpenIPScanner-Windows-Standalone.exe`):**
   ```powershell
   OpenIPScanner-Standalone.exe --extract <target_folder>
   ```

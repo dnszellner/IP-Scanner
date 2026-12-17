@@ -1,0 +1,291 @@
+; SPDX-License-Identifier: GPL-3.0-or-later
+; Native NSIS 3 (Modern UI 2) installer script for OpenIPScanner.
+; Configured by CMake (@ONLY); pass /DNSIS_GEN_DIR=<dir> and /DOUT_FILE=<exe> to makensis.
+
+Unicode true
+SetCompressor /SOLID zlib
+ManifestDPIAware true
+ManifestSupportedOS Win7 Win8 Win8.1 Win10
+
+!define APP_NAME "OpenIPScanner"
+!define APP_VERSION "@PROJECT_VERSION@"
+!define APP_PUBLISHER "Open IP Scanner Contributors"
+!define APP_URL "@PROJECT_HOMEPAGE_URL@"
+!define APP_EXE "openipscanner.exe"
+!define UNINST_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\OpenIPScanner"
+!define APP_PATHS_KEY "Software\Microsoft\Windows\CurrentVersion\App Paths\openipscanner.exe"
+
+; MultiUser configuration (must be defined BEFORE including MultiUser.nsh)
+!define MULTIUSER_EXECUTIONLEVEL Highest
+!define MULTIUSER_MUI
+!define MULTIUSER_INSTALLMODE_COMMANDLINE
+!define MULTIUSER_USE_PROGRAMFILES64
+!define MULTIUSER_INSTALLMODE_INSTDIR "OpenIPScanner"
+!define MULTIUSER_INSTALLMODE_DEFAULT_REGISTRY_KEY "${UNINST_KEY}"
+!define MULTIUSER_INSTALLMODE_DEFAULT_REGISTRY_VALUENAME "InstallLocation"
+!define MULTIUSER_INSTALLMODE_INSTDIR_REGISTRY_KEY "${UNINST_KEY}"
+!define MULTIUSER_INSTALLMODE_INSTDIR_REGISTRY_VALUENAME "InstallLocation"
+
+!include "MultiUser.nsh"
+!include "MUI2.nsh"
+!include "LogicLib.nsh"
+!include "x64.nsh"
+
+Name "${APP_NAME} ${APP_VERSION}"
+OutFile "${OUT_FILE}"
+BrandingText "${APP_NAME} ${APP_VERSION}"
+ShowInstDetails show
+ShowUninstDetails show
+
+; PE Version Information
+VIProductVersion "@PROJECT_VERSION_MAJOR@.@PROJECT_VERSION_MINOR@.@PROJECT_VERSION_PATCH@.0"
+VIAddVersionKey /LANG=1033 "ProductName" "${APP_NAME}"
+VIAddVersionKey /LANG=1033 "ProductVersion" "${APP_VERSION}"
+VIAddVersionKey /LANG=1033 "CompanyName" "${APP_PUBLISHER}"
+VIAddVersionKey /LANG=1033 "FileDescription" "${APP_NAME} Windows Setup"
+VIAddVersionKey /LANG=1033 "FileVersion" "${APP_VERSION}"
+VIAddVersionKey /LANG=1033 "LegalCopyright" "Copyright (C) 2026 ${APP_PUBLISHER} (GPLv3)"
+VIAddVersionKey /LANG=1033 "OriginalFilename" "OpenIPScanner-Setup.exe"
+
+; Modern UI 2 Appearance
+!define MUI_ABORTWARNING
+!define MUI_ICON "@WIN_SOURCE_DIR@\packaging\icons\openipscanner.ico"
+!define MUI_UNICON "@WIN_SOURCE_DIR@\packaging\icons\openipscanner.ico"
+!define MUI_HEADERIMAGE
+!define MUI_HEADERIMAGE_RIGHT
+!define MUI_HEADERIMAGE_BITMAP "@WIN_SOURCE_DIR@\packaging\windows\installer_header.bmp"
+!define MUI_HEADERIMAGE_UNBITMAP "@WIN_SOURCE_DIR@\packaging\windows\installer_header.bmp"
+!define MUI_WELCOMEFINISHPAGE_BITMAP "@WIN_SOURCE_DIR@\packaging\windows\installer_sidebar.bmp"
+!define MUI_UNWELCOMEFINISHPAGE_BITMAP "@WIN_SOURCE_DIR@\packaging\windows\installer_sidebar.bmp"
+!define MUI_COMPONENTSPAGE_SMALLDESC
+
+; Installer Pages
+!insertmacro MUI_PAGE_WELCOME
+
+!define MUI_LICENSEPAGE_TEXT_TOP "$(LIC_TEXT_TOP)"
+!define MUI_LICENSEPAGE_TEXT_BOTTOM "$(LIC_TEXT_BOTTOM)"
+!define MUI_LICENSEPAGE_BUTTON "$(^NextBtn)"
+!insertmacro MUI_PAGE_LICENSE "@WIN_SOURCE_DIR@\LICENSE"
+
+!insertmacro MULTIUSER_PAGE_INSTALLMODE
+!insertmacro MUI_PAGE_COMPONENTS
+!insertmacro MUI_PAGE_DIRECTORY
+!insertmacro MUI_PAGE_INSTFILES
+
+!define MUI_FINISHPAGE_RUN
+!define MUI_FINISHPAGE_RUN_TEXT "$(FINISH_LAUNCH_TEXT)"
+!define MUI_FINISHPAGE_RUN_FUNCTION "LaunchApplication"
+!insertmacro MUI_PAGE_FINISH
+
+; Uninstaller Pages
+!insertmacro MUI_UNPAGE_WELCOME
+!insertmacro MUI_UNPAGE_COMPONENTS
+!insertmacro MUI_UNPAGE_INSTFILES
+!insertmacro MUI_UNPAGE_FINISH
+
+; Languages (must follow all page declarations and precede LangString definitions)
+!insertmacro MUI_LANGUAGE "English"
+!insertmacro MUI_LANGUAGE "German"
+!insertmacro MUI_LANGUAGE "Dutch"
+
+; Localized Strings - English
+LangString LIC_TEXT_TOP ${LANG_ENGLISH} "OpenIPScanner is free and open-source software licensed under the GNU General Public License v3.0 or later (GPL-3.0-or-later)."
+LangString LIC_TEXT_BOTTOM ${LANG_ENGLISH} "You are not required to accept this license merely to install or run OpenIPScanner. Click Next to continue."
+LangString SEC_CORE_NAME ${LANG_ENGLISH} "OpenIPScanner Application (required)"
+LangString SEC_CORE_DESC ${LANG_ENGLISH} "Installs OpenIPScanner, the Qt runtime libraries, and license notices."
+LangString SEC_STARTMENU_NAME ${LANG_ENGLISH} "Start Menu Shortcut"
+LangString SEC_STARTMENU_DESC ${LANG_ENGLISH} "Creates a shortcut for OpenIPScanner in the Windows Start Menu."
+LangString SEC_DESKTOP_NAME ${LANG_ENGLISH} "Desktop Shortcut"
+LangString SEC_DESKTOP_DESC ${LANG_ENGLISH} "Creates a shortcut for OpenIPScanner on the Desktop."
+LangString SHORTCUT_DESC ${LANG_ENGLISH} "Fast, multi-threaded IPv4 network scanner"
+LangString FINISH_LAUNCH_TEXT ${LANG_ENGLISH} "Launch OpenIPScanner"
+LangString UNSEC_CORE_NAME ${LANG_ENGLISH} "OpenIPScanner Program Files (required)"
+LangString UNSEC_CORE_DESC ${LANG_ENGLISH} "Removes the OpenIPScanner application, runtime libraries, shortcuts, and uninstaller."
+LangString UNSEC_USERDATA_NAME ${LANG_ENGLISH} "Remove Saved Settings, Favorites & Comments"
+LangString UNSEC_USERDATA_DESC ${LANG_ENGLISH} "Deletes your personal OpenIPScanner configuration, favorites, and host comments in %LOCALAPPDATA%\OpenIPScanner."
+LangString MSG_APP_RUNNING ${LANG_ENGLISH} "OpenIPScanner is currently running.$\r$\nPlease close OpenIPScanner and click Retry to continue, or Cancel to abort."
+LangString MSG_X64_REQUIRED ${LANG_ENGLISH} "OpenIPScanner requires 64-bit (x64) Windows."
+LangString MSG_UNINST_ADMIN_REQUIRED ${LANG_ENGLISH} "OpenIPScanner is installed for all users and requires administrator privileges to uninstall."
+
+; Localized Strings - German
+LangString LIC_TEXT_TOP ${LANG_GERMAN} "OpenIPScanner ist freie Open-Source-Software unter der GNU General Public License v3.0 oder neuer (GPL-3.0-or-later)."
+LangString LIC_TEXT_BOTTOM ${LANG_GERMAN} "Sie müssen dieser Lizenz nicht zustimmen, um OpenIPScanner lediglich zu installieren oder auszuführen. Klicken Sie auf Weiter, um fortzufahren."
+LangString SEC_CORE_NAME ${LANG_GERMAN} "OpenIPScanner-Anwendung (erforderlich)"
+LangString SEC_CORE_DESC ${LANG_GERMAN} "Installiert OpenIPScanner, die Qt-Laufzeitbibliotheken und die Lizenzhinweise."
+LangString SEC_STARTMENU_NAME ${LANG_GERMAN} "Startmenü-Verknüpfung"
+LangString SEC_STARTMENU_DESC ${LANG_GERMAN} "Erstellt eine Verknüpfung für OpenIPScanner im Windows-Startmenü."
+LangString SEC_DESKTOP_NAME ${LANG_GERMAN} "Desktop-Verknüpfung"
+LangString SEC_DESKTOP_DESC ${LANG_GERMAN} "Erstellt eine Verknüpfung für OpenIPScanner auf dem Desktop."
+LangString SHORTCUT_DESC ${LANG_GERMAN} "Schneller, mehrthreadfähiger IPv4-Netzwerkscanner"
+LangString FINISH_LAUNCH_TEXT ${LANG_GERMAN} "OpenIPScanner starten"
+LangString UNSEC_CORE_NAME ${LANG_GERMAN} "OpenIPScanner-Programmdateien (erforderlich)"
+LangString UNSEC_CORE_DESC ${LANG_GERMAN} "Entfernt OpenIPScanner, die Laufzeitbibliotheken, Verknüpfungen und das Deinstallationsprogramm."
+LangString UNSEC_USERDATA_NAME ${LANG_GERMAN} "Gespeicherte Einstellungen, Favoriten & Kommentare entfernen"
+LangString UNSEC_USERDATA_DESC ${LANG_GERMAN} "Löscht Ihre persönlichen OpenIPScanner-Einstellungen, Favoriten und Host-Kommentare unter %LOCALAPPDATA%\OpenIPScanner."
+LangString MSG_APP_RUNNING ${LANG_GERMAN} "OpenIPScanner wird derzeit ausgeführt.$\r$\nBitte schließen Sie OpenIPScanner und klicken Sie auf Wiederholen, oder auf Abbrechen."
+LangString MSG_X64_REQUIRED ${LANG_GERMAN} "OpenIPScanner erfordert ein 64-Bit-Windows (x64)."
+LangString MSG_UNINST_ADMIN_REQUIRED ${LANG_GERMAN} "OpenIPScanner ist für alle Benutzer installiert und erfordert Administratorrechte zur Deinstallation."
+
+; Localized Strings - Dutch
+LangString LIC_TEXT_TOP ${LANG_DUTCH} "OpenIPScanner is vrije open-sourcesoftware onder de GNU General Public License v3.0 of nieuwer (GPL-3.0-or-later)."
+LangString LIC_TEXT_BOTTOM ${LANG_DUTCH} "U hoeft deze licentie niet te accepteren om OpenIPScanner alleen te installeren of uit te voeren. Klik op Volgende om door te gaan."
+LangString SEC_CORE_NAME ${LANG_DUTCH} "OpenIPScanner-toepassing (vereist)"
+LangString SEC_CORE_DESC ${LANG_DUTCH} "Installeert OpenIPScanner, de Qt-runtimebibliotheken en licentiekennisgevingen."
+LangString SEC_STARTMENU_NAME ${LANG_DUTCH} "Snelkoppeling in Startmenu"
+LangString SEC_STARTMENU_DESC ${LANG_DUTCH} "Maakt een snelkoppeling voor OpenIPScanner in het Windows-Startmenu."
+LangString SEC_DESKTOP_NAME ${LANG_DUTCH} "Bureaubladsnelkoppeling"
+LangString SEC_DESKTOP_DESC ${LANG_DUTCH} "Maakt een snelkoppeling voor OpenIPScanner op het bureaublad."
+LangString SHORTCUT_DESC ${LANG_DUTCH} "Snelle, multi-threaded IPv4-netwerkscanner"
+LangString FINISH_LAUNCH_TEXT ${LANG_DUTCH} "OpenIPScanner starten"
+LangString UNSEC_CORE_NAME ${LANG_DUTCH} "OpenIPScanner-programmabestanden (vereist)"
+LangString UNSEC_CORE_DESC ${LANG_DUTCH} "Verwijdert de OpenIPScanner-toepassing, runtimebibliotheken, snelkoppelingen en het verwijderprogramma."
+LangString UNSEC_USERDATA_NAME ${LANG_DUTCH} "Opgeslagen instellingen, favorieten & opmerkingen verwijderen"
+LangString UNSEC_USERDATA_DESC ${LANG_DUTCH} "Verwijdert uw persoonlijke OpenIPScanner-configuratie, favorieten en hostopmerkingen in %LOCALAPPDATA%\OpenIPScanner."
+LangString MSG_APP_RUNNING ${LANG_DUTCH} "OpenIPScanner wordt momenteel uitgevoerd.$\r$\nSluit OpenIPScanner en klik op Opnieuw om door te gaan, of op Annuleren om af te breken."
+LangString MSG_X64_REQUIRED ${LANG_DUTCH} "OpenIPScanner vereist 64-bits (x64) Windows."
+LangString MSG_UNINST_ADMIN_REQUIRED ${LANG_DUTCH} "OpenIPScanner is voor alle gebruikers geïnstalleerd en vereist beheerdersrechten om te verwijderen."
+
+Var CmdLineInstDir
+
+!macro CHECK_APP_RUNNING LABEL_SUFFIX
+    _retry_${LABEL_SUFFIX}:
+    ${If} ${FileExists} "$INSTDIR\${APP_EXE}"
+        System::Call 'kernel32::CreateFileW(w "$INSTDIR\${APP_EXE}", i 0x40000000, i 0, p 0, i 3, i 0, p 0) p .r0 ?e'
+        Pop $1
+        ${If} $0 != -1
+            System::Call 'kernel32::CloseHandle(p r0)'
+        ${Else}
+            ${If} $1 == 32 ; ERROR_SHARING_VIOLATION
+            ${OrIf} $1 == 5  ; ERROR_ACCESS_DENIED
+                MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "$(MSG_APP_RUNNING)" /SD IDCANCEL IDRETRY _retry_${LABEL_SUFFIX}
+                Abort
+            ${EndIf}
+        ${EndIf}
+    ${EndIf}
+!macroend
+
+Function .onInit
+    ${IfNot} ${RunningX64}
+        MessageBox MB_OK|MB_ICONSTOP "$(MSG_X64_REQUIRED)" /SD IDOK
+        Abort
+    ${EndIf}
+
+    StrCpy $CmdLineInstDir $INSTDIR
+    SetRegView 64
+    !insertmacro MULTIUSER_INIT
+    ${If} $CmdLineInstDir != ""
+        StrCpy $INSTDIR $CmdLineInstDir
+    ${EndIf}
+FunctionEnd
+
+Function LaunchApplication
+    ${If} $MultiUser.Privileges == "Admin"
+        Exec '"$WINDIR\explorer.exe" "$INSTDIR\${APP_EXE}"'
+    ${Else}
+        Exec '"$INSTDIR\${APP_EXE}"'
+    ${EndIf}
+FunctionEnd
+
+Section "$(SEC_CORE_NAME)" SecCore
+    SectionIn RO
+
+    !insertmacro CHECK_APP_RUNNING "inst"
+
+    ; Clean stale Qt plugin DLLs when upgrading an existing installation
+    ${If} ${FileExists} "$INSTDIR\${APP_EXE}"
+        Delete "$INSTDIR\platforms\*.dll"
+        Delete "$INSTDIR\styles\*.dll"
+        Delete "$INSTDIR\imageformats\*.dll"
+        Delete "$INSTDIR\iconengines\*.dll"
+        Delete "$INSTDIR\tls\*.dll"
+        Delete "$INSTDIR\networkinformation\*.dll"
+        Delete "$INSTDIR\generic\*.dll"
+    ${EndIf}
+
+    !include "${NSIS_GEN_DIR}\nsis_install_files.nsh"
+
+    SetOutPath "$INSTDIR"
+    WriteUninstaller "$INSTDIR\Uninstall.exe"
+
+    ; Register in Windows Add/Remove Programs (SHCTX resolves to HKLM or HKCU via MultiUser)
+    WriteRegStr SHCTX "${UNINST_KEY}" "DisplayName" "${APP_NAME}"
+    WriteRegStr SHCTX "${UNINST_KEY}" "DisplayVersion" "${APP_VERSION}"
+    WriteRegStr SHCTX "${UNINST_KEY}" "Publisher" "${APP_PUBLISHER}"
+    WriteRegStr SHCTX "${UNINST_KEY}" "DisplayIcon" "$INSTDIR\${APP_EXE},0"
+    WriteRegStr SHCTX "${UNINST_KEY}" "InstallLocation" "$INSTDIR"
+    WriteRegStr SHCTX "${UNINST_KEY}" "UninstallString" '"$INSTDIR\Uninstall.exe"'
+    WriteRegStr SHCTX "${UNINST_KEY}" "QuietUninstallString" '"$INSTDIR\Uninstall.exe" /S'
+    WriteRegStr SHCTX "${UNINST_KEY}" "URLInfoAbout" "${APP_URL}"
+    WriteRegStr SHCTX "${UNINST_KEY}" "HelpLink" "${APP_URL}"
+    WriteRegStr SHCTX "${UNINST_KEY}" "URLUpdateInfo" "${APP_URL}/releases"
+    WriteRegDWORD SHCTX "${UNINST_KEY}" "EstimatedSize" ${APP_ESTIMATED_SIZE_KB}
+    WriteRegDWORD SHCTX "${UNINST_KEY}" "NoModify" 1
+    WriteRegDWORD SHCTX "${UNINST_KEY}" "NoRepair" 1
+
+    ; Register App Paths for Windows Run / ShellExecute lookup
+    WriteRegStr SHCTX "${APP_PATHS_KEY}" "" "$INSTDIR\${APP_EXE}"
+    WriteRegStr SHCTX "${APP_PATHS_KEY}" "Path" "$INSTDIR"
+SectionEnd
+
+Section "$(SEC_STARTMENU_NAME)" SecStartMenu
+    SetOutPath "$INSTDIR"
+    CreateShortcut "$SMPROGRAMS\${APP_NAME}.lnk" "$INSTDIR\${APP_EXE}" "" "$INSTDIR\${APP_EXE}" 0 SW_SHOWNORMAL "" "$(SHORTCUT_DESC)"
+SectionEnd
+
+Section "$(SEC_DESKTOP_NAME)" SecDesktop
+    SetOutPath "$INSTDIR"
+    CreateShortcut "$DESKTOP\${APP_NAME}.lnk" "$INSTDIR\${APP_EXE}" "" "$INSTDIR\${APP_EXE}" 0 SW_SHOWNORMAL "" "$(SHORTCUT_DESC)"
+SectionEnd
+
+!insertmacro MUI_FUNCTION_DESCRIPTION_BEGIN
+    !insertmacro MUI_DESCRIPTION_TEXT ${SecCore} "$(SEC_CORE_DESC)"
+    !insertmacro MUI_DESCRIPTION_TEXT ${SecStartMenu} "$(SEC_STARTMENU_DESC)"
+    !insertmacro MUI_DESCRIPTION_TEXT ${SecDesktop} "$(SEC_DESKTOP_DESC)"
+!insertmacro MUI_FUNCTION_DESCRIPTION_END
+
+Function un.onInit
+    SetRegView 64
+    !insertmacro MULTIUSER_UNINIT
+
+    ReadRegStr $0 HKCU "${UNINST_KEY}" "InstallLocation"
+    ${If} $0 == ""
+        ReadRegStr $0 HKLM "${UNINST_KEY}" "InstallLocation"
+        ${If} $0 != ""
+        ${AndIf} $MultiUser.Privileges != "Admin"
+            MessageBox MB_OK|MB_ICONSTOP "$(MSG_UNINST_ADMIN_REQUIRED)" /SD IDOK
+            Abort
+        ${EndIf}
+    ${EndIf}
+FunctionEnd
+
+Section "un.$(UNSEC_CORE_NAME)" unSecCore
+    SectionIn RO
+
+    !insertmacro CHECK_APP_RUNNING "uninst"
+
+    Delete "$SMPROGRAMS\${APP_NAME}.lnk"
+    Delete "$DESKTOP\${APP_NAME}.lnk"
+
+    DeleteRegKey SHCTX "${UNINST_KEY}"
+    DeleteRegKey SHCTX "${APP_PATHS_KEY}"
+
+    !include "${NSIS_GEN_DIR}\nsis_uninstall_files.nsh"
+
+    Delete "$INSTDIR\Uninstall.exe"
+    RMDir "$INSTDIR"
+SectionEnd
+
+Section /o "un.$(UNSEC_USERDATA_NAME)" unSecUserData
+    SetShellVarContext current
+    Delete "$LOCALAPPDATA\OpenIPScanner\OpenIPScanner.ini"
+    Delete "$LOCALAPPDATA\OpenIPScanner\user_data.json"
+    RMDir "$LOCALAPPDATA\OpenIPScanner"
+    ${If} $MultiUser.InstallMode == "AllUsers"
+        SetShellVarContext all
+    ${EndIf}
+SectionEnd
+
+!insertmacro MUI_UNFUNCTION_DESCRIPTION_BEGIN
+    !insertmacro MUI_DESCRIPTION_TEXT ${unSecCore} "$(UNSEC_CORE_DESC)"
+    !insertmacro MUI_DESCRIPTION_TEXT ${unSecUserData} "$(UNSEC_USERDATA_DESC)"
+!insertmacro MUI_UNFUNCTION_DESCRIPTION_END

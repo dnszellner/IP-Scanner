@@ -1,4 +1,4 @@
-name: Build Binaries & Standalone
+name: Build Installers & Standalone
 
 on:
   # 1. Erzeugt den manuellen "Run workflow"-Button auf GitHub
@@ -18,7 +18,7 @@ permissions:
 
 jobs:
   # ==========================================
-  # JOB 1: WINDOWS (Standard + Standalone EXE)
+  # JOB 1: WINDOWS (Installer + Standalone EXE)
   # ==========================================
   build-windows:
     runs-on: windows-latest
@@ -33,43 +33,68 @@ jobs:
           arch: 'win64_msvc2022_64'
           cache: true
 
+      - name: NSIS prüfen / bereitstellen
+        shell: pwsh
+        run: |
+          $nsisDir = $null
+          $cmd = Get-Command makensis.exe -ErrorAction SilentlyContinue
+          if ($cmd) {
+            $nsisDir = Split-Path $cmd.Source -Parent
+          } else {
+            foreach ($cand in @("${env:ProgramFiles(x86)}\NSIS", "${env:ProgramFiles}\NSIS")) {
+              if (Test-Path (Join-Path $cand "makensis.exe")) {
+                $nsisDir = $cand
+                break
+              }
+            }
+          }
+          if (-not $nsisDir) {
+            choco install nsis -y --no-progress
+            foreach ($cand in @("${env:ProgramFiles(x86)}\NSIS", "${env:ProgramFiles}\NSIS")) {
+              if (Test-Path (Join-Path $cand "makensis.exe")) {
+                $nsisDir = $cand
+                break
+              }
+            }
+          }
+          if (-not $nsisDir) {
+            throw "NSIS (makensis.exe) konnte nicht gefunden oder installiert werden."
+          }
+          "$nsisDir" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+          & (Join-Path $nsisDir "makensis.exe") /VERSION
+
       - name: CMake konfigurieren & bauen (MSVC x64)
         shell: pwsh
         run: |
           $vsPath = &(Join-Path ${env:ProgramFiles(x86)} "Microsoft Visual Studio\Installer\vswhere.exe") -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
           Import-Module (Join-Path $vsPath "Common7\Tools\Microsoft.VisualStudio.DevShell.dll")
           Enter-VsDevShell -VsInstallPath $vsPath -SkipAutomaticLocation -DevCmdArguments "-arch=x64 -host_arch=x64"
-          cmake -B build -DCMAKE_BUILD_TYPE=Release -GNinja -DCMAKE_C_COMPILER=cl -DCMAKE_CXX_COMPILER=cl
+          cmake -B build -DCMAKE_BUILD_TYPE=Release -GNinja -DCMAKE_C_COMPILER=cl -DCMAKE_CXX_COMPILER=cl -DBUILD_WINDOWS_INSTALLER=ON
           cmake --build build --config Release
 
       - name: Unit-Tests ausführen (CTest)
         shell: pwsh
         run: ctest --test-dir build --output-on-failure
 
-      - name: Standalone-Binary & Lizenzpaket bereitstellen
+      - name: Windows-Installer & Standalone-EXE bereitstellen
         shell: pwsh
         run: |
-          if (Test-Path "release/OpenIPScanner-Standalone.exe") {
-            Copy-Item "release/OpenIPScanner-Standalone.exe" "./OpenIPScanner-Windows-Standalone.exe"
-          } elseif (Test-Path "build/OpenIPScanner-Standalone.exe") {
-            Copy-Item "build/OpenIPScanner-Standalone.exe" "./OpenIPScanner-Windows-Standalone.exe"
+          if (-not (Test-Path "release/OpenIPScanner-Setup.exe")) {
+            throw "release/OpenIPScanner-Setup.exe wurde nicht erstellt."
           }
-          $stageDir = @('build/standalone_stage/Release', 'build/standalone_stage/RelWithDebInfo', 'build/standalone_stage') |
-            Where-Object { Test-Path (Join-Path $_ 'openipscanner.exe') } |
-            Select-Object -First 1
-          if ($stageDir) {
-            Compress-Archive -Path (Join-Path $stageDir '*') -DestinationPath "./OpenIPScanner-Windows-Binary.zip" -Force
-          } elseif (Test-Path "release/openipscanner.exe") {
-            Compress-Archive -Path "release/openipscanner.exe", "LICENSE", "THIRD_PARTY_NOTICES.md" -DestinationPath "./OpenIPScanner-Windows-Binary.zip" -Force
+          if (-not (Test-Path "release/OpenIPScanner-Standalone.exe")) {
+            throw "release/OpenIPScanner-Standalone.exe wurde nicht erstellt."
           }
+          Copy-Item "release/OpenIPScanner-Setup.exe" "./OpenIPScanner-Windows-Setup.exe" -Force
+          Copy-Item "release/OpenIPScanner-Standalone.exe" "./OpenIPScanner-Windows-Standalone.exe" -Force
 
-      - name: Windows-Binaries als Artifact hochladen
+      - name: Windows-Pakete als Artifact hochladen
         uses: actions/upload-artifact@v7
         with:
           name: Windows-Binaries
           path: |
+            OpenIPScanner-Windows-Setup.exe
             OpenIPScanner-Windows-Standalone.exe
-            OpenIPScanner-Windows-Binary.zip
             LICENSE
             THIRD_PARTY_NOTICES.md
 
@@ -147,6 +172,7 @@ jobs:
           FILES+=("LICENSE" "THIRD_PARTY_NOTICES.md")
           if gh release view "$TAG_NAME" >/dev/null 2>&1; then
             gh release delete-asset "$TAG_NAME" "OpenIPScanner-Windows-Portable.zip" --yes 2>/dev/null || true
+            gh release delete-asset "$TAG_NAME" "OpenIPScanner-Windows-Binary.zip" --yes 2>/dev/null || true
             gh release upload "$TAG_NAME" "${FILES[@]}" --clobber
           else
             gh release create "$TAG_NAME" "${FILES[@]}" --title "$TAG_NAME" --generate-notes --target "${{ github.sha }}"
