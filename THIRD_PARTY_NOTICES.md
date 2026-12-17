@@ -16,6 +16,7 @@ This document lists the third-party libraries, runtime components, and public ha
 ### LGPLv3 / GPLv3 Notice for Qt
 OpenIPScanner dynamically links against the unmodified Qt libraries (`Qt6Core`, `Qt6Gui`, `Qt6Widgets`, `Qt6Network`, `Qt6Svg`, and their platform/style plugins). Under the terms of the GNU Lesser General Public License Version 3 (LGPLv3) and the GNU General Public License Version 3 (GPLv3), you are free to relink, replace, or update the dynamically linked Qt shared libraries (`*.dll` on Windows, `*.so` on Linux).
 
+- **Windows Installer (`OpenIPScanner-Setup.exe` / `OpenIPScanner-Windows-Setup.exe`)**: Installs `openipscanner.exe`, all dynamically linked Qt `.dll` libraries and plugins, and license files directly unpacked into your chosen installation directory, allowing you to inspect, modify, or replace any LGPLv3 shared library in place.
 - **Windows Single-File Standalone (`OpenIPScanner-Standalone.exe`)**: You can unpack the executable and all dynamically linked Qt `.dll` libraries to any directory by running `OpenIPScanner-Standalone.exe --extract <target_folder>`, allowing you to inspect, modify, or replace any LGPLv3 shared library and run `openipscanner.exe` directly.
 - **Linux Single-File Standalone (`OpenIPScanner-x86_64.AppImage`)**: You can unpack the AppImage and all dynamically linked Qt `.so` libraries by running `./OpenIPScanner-x86_64.AppImage --appimage-extract`.
 
@@ -107,12 +108,33 @@ Standalone Linux packages (`OpenIPScanner-x86_64.AppImage` and `OpenIPScanner-x8
 - **Copyright**: Copyright (C) Microsoft Corporation. All rights reserved.
 - **License & GPLv3 Clarifications**: Distributed as permitted Redistributable Code under the Microsoft Visual Studio License Terms.
   - **System Libraries Exception (GPLv3 Section 1)**: Standard Microsoft compiler runtime libraries accompany the executable solely to enable execution on the target Windows operating system.
-  - **Aggregate Container (GPLv3 Section 5)**: The self-extracting `OpenIPScanner-Standalone.exe` launcher packages OpenIPScanner, the LGPLv3 Qt libraries, and the Microsoft Visual C++ Runtime DLLs side-by-side in an aggregate archive (`--extract`), without creating a combined derivative work with proprietary runtime components.
+  - **Aggregate Container (GPLv3 Section 5)**: Both the Windows installer (`OpenIPScanner-Setup.exe`) and the self-extracting `OpenIPScanner-Standalone.exe` launcher package OpenIPScanner, the LGPLv3 Qt libraries, and the Microsoft Visual C++ Runtime DLLs side-by-side in an aggregate distribution (`--extract` for Standalone), without creating a combined derivative work with proprietary runtime components.
   - **Additional Permission (GPLv3 Section 7)**: To the extent required, the OpenIPScanner copyright holders grant an additional permission under Section 7 of the GNU General Public License v3.0 to link OpenIPScanner against and bundle it alongside the unmodified Microsoft Visual C++ Redistributable Runtime libraries on Windows.
 
 ---
 
-## 7. Disclaimer of Warranty, Limitation of Liability & Authorized Use
+## 7. NSIS (Nullsoft Scriptable Install System) (Windows Installer Packaging)
+
+- **Project**: Nullsoft Scriptable Install System (`makensis`, Modern UI 2, `MultiUser`)
+- **Website / Source**: https://nsis.sourceforge.io/ | https://sourceforge.net/projects/nsis/
+- **Copyright**: Copyright (C) 1999-2026 Contributors
+- **License**: zlib/libpng License. OpenIPScanner's Windows installer uses the `zlib` compression module (`SetCompressor /SOLID zlib`, also under the zlib/libpng license) and does not use the CPL-1.0 LZMA compression module.
+
+```text
+This software is provided 'as-is', without any express or implied warranty. In no event will the authors be held liable for any damages arising from the use of this software.
+
+Permission is granted to anyone to use this software for any purpose, including commercial applications, and to alter it and redistribute it freely, subject to the following restrictions:
+
+      1. The origin of this software must not be misrepresented; you must not claim that you wrote the original software. If you use this software in a product, an acknowledgment in the product documentation would be appreciated but is not required.
+
+      2. Altered source versions must be plainly marked as such, and must not be misrepresented as being the original software.
+
+      3. This notice may not be removed or altered from any source distribution.
+```
+
+---
+
+## 8. Disclaimer of Warranty, Limitation of Liability & Authorized Use
 
 - **No Warranty & No Guarantee**: OpenIPScanner, its documentation, and all scan results or displayed information are provided "as is", without warranty of any kind (express or implied) and without guarantee of accuracy, completeness, or fitness for a particular purpose. All information is provided without guarantee.
 - **No Liability**: In no event shall the author or contributors be liable for any direct, indirect, incidental, special, or consequential damages, data loss, service or network disruptions, or legal consequences arising out of the use or misuse of this software. Use of this software is entirely at your own risk.
@@ -121,7 +143,7 @@ Standalone Linux packages (`OpenIPScanner-x86_64.AppImage` and `OpenIPScanner-x8
 
 ---
 
-## 8. GNU Lesser General Public License v3.0 (LGPL-3.0) Additional Permissions
+## 9. GNU Lesser General Public License v3.0 (LGPL-3.0) Additional Permissions
 
 ```text
                    GNU LESSER GENERAL PUBLIC LICENSE

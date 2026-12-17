@@ -33,6 +33,10 @@
   </provides>
   <content_rating type="oars-1.1" />
   <releases>
-    <release version="1.0.0" date="2026-12-10" />
+    <release version="0.8-beta" type="development" date="2026-12-17">
+      <description>
+        <p>OpenIPScanner 0.8 Beta: added native Windows installer (NSIS) and updated documentation.</p>
+      </description>
+    </release>
   </releases>
 </component>
