@@ -239,6 +239,7 @@ if(WIN32)
                         -P "${CMAKE_CURRENT_SOURCE_DIR}/packaging/windows/generate_nsis_file_lists.cmake"
                 COMMAND "${MAKENSIS_EXECUTABLE}"
                         /V2
+                        /INPUTCHARSET UTF8
                         "/DNSIS_GEN_DIR=${_nsis_gen_dir_native}"
                         "/DOUT_FILE=${_nsis_out_file_native}"
                         "${_nsis_script_native}"

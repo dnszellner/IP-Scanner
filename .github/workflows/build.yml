@@ -163,6 +163,71 @@ jobs:
           path: artifacts
           pattern: '*-Binaries'
 
+      - name: Release Notes aus CHANGELOG.md extrahieren
+        env:
+          TAG_NAME: ${{ inputs.version_tag || github.ref_name }}
+        run: |
+          python3 - << 'EOF'
+          import os, re, pathlib
+
+          tag = os.environ.get("TAG_NAME", "").strip()
+          repo = os.environ.get("GITHUB_REPOSITORY", "")
+          changelog_path = pathlib.Path("CHANGELOG.md")
+          out_path = pathlib.Path("release_notes.md")
+
+          if not changelog_path.is_file():
+              raise SystemExit(0)
+
+          text = changelog_path.read_text(encoding="utf-8")
+          sections = []
+          current_title = None
+          current_lines = []
+
+          for line in text.splitlines():
+              m = re.match(r"^##\s+(.+?)\s*$", line)
+              if m:
+                  if current_title is not None:
+                      sections.append((current_title, "\n".join(current_lines).strip()))
+                  current_title = m.group(1)
+                  current_lines = []
+              elif current_title is not None:
+                  current_lines.append(line)
+          if current_title is not None:
+              sections.append((current_title, "\n".join(current_lines).strip()))
+
+          def extract_version(title):
+              bm = re.match(r"^\[([^\]]+)\]", title)
+              raw = bm.group(1) if bm else title.split(" - ")[0]
+              return raw.strip()
+
+          def norm(s):
+              s = re.sub(r"^v\.?", "", s.strip(), flags=re.IGNORECASE)
+              return re.sub(r"[^a-z0-9.]+", "", s.lower())
+
+          released = [(t, b) for (t, b) in sections if extract_version(t).lower() != "unreleased" and b]
+          target_norm = norm(tag)
+          chosen = None
+
+          for t, b in released:
+              if norm(extract_version(t)) == target_norm:
+                  chosen = (t, b)
+                  break
+          if chosen is None and target_norm:
+              for t, b in released:
+                  vn = norm(extract_version(t))
+                  if re.match(rf"^{re.escape(target_norm)}(?:[^0-9.]|$)", vn) or re.match(rf"^{re.escape(vn)}(?:[^0-9.]|$)", target_norm):
+                      chosen = (t, b)
+                      break
+          if chosen is None and released:
+              chosen = released[0]
+
+          if chosen:
+              notes = chosen[1]
+              if repo and tag:
+                  notes += f"\n\n**Full Changelog**: https://github.com/{repo}/commits/{tag}"
+              out_path.write_text(notes + "\n", encoding="utf-8")
+          EOF
+
       - name: GitHub Release veröffentlichen (gh CLI)
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -170,10 +235,17 @@ jobs:
         run: |
           mapfile -t FILES < <(find artifacts -type f ! -name 'LICENSE' ! -name 'THIRD_PARTY_NOTICES.md')
           FILES+=("LICENSE" "THIRD_PARTY_NOTICES.md")
+          NOTES_ARGS=(--generate-notes)
+          if [ -s "release_notes.md" ]; then
+            NOTES_ARGS=(--notes-file "release_notes.md")
+          fi
           if gh release view "$TAG_NAME" >/dev/null 2>&1; then
             gh release delete-asset "$TAG_NAME" "OpenIPScanner-Windows-Portable.zip" --yes 2>/dev/null || true
             gh release delete-asset "$TAG_NAME" "OpenIPScanner-Windows-Binary.zip" --yes 2>/dev/null || true
             gh release upload "$TAG_NAME" "${FILES[@]}" --clobber
+            if [ -s "release_notes.md" ]; then
+              gh release edit "$TAG_NAME" --notes-file "release_notes.md"
+            fi
           else
-            gh release create "$TAG_NAME" "${FILES[@]}" --title "$TAG_NAME" --generate-notes --target "${{ github.sha }}"
+            gh release create "$TAG_NAME" "${FILES[@]}" --title "$TAG_NAME" "${NOTES_ARGS[@]}" --target "${{ github.sha }}"
           fi
