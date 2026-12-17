@@ -61,12 +61,7 @@ VIAddVersionKey /LANG=1033 "OriginalFilename" "OpenIPScanner-Setup.exe"
 
 ; Installer Pages
 !insertmacro MUI_PAGE_WELCOME
-
-!define MUI_LICENSEPAGE_TEXT_TOP "$(LIC_TEXT_TOP)"
-!define MUI_LICENSEPAGE_TEXT_BOTTOM "$(LIC_TEXT_BOTTOM)"
-!define MUI_LICENSEPAGE_BUTTON "$(^NextBtn)"
 !insertmacro MUI_PAGE_LICENSE "@WIN_SOURCE_DIR@\LICENSE"
-
 !insertmacro MULTIUSER_PAGE_INSTALLMODE
 !insertmacro MUI_PAGE_COMPONENTS
 !insertmacro MUI_PAGE_DIRECTORY
@@ -89,8 +84,6 @@ VIAddVersionKey /LANG=1033 "OriginalFilename" "OpenIPScanner-Setup.exe"
 !insertmacro MUI_LANGUAGE "Dutch"
 
 ; Localized Strings - English
-LangString LIC_TEXT_TOP ${LANG_ENGLISH} "OpenIPScanner is free and open-source software licensed under the GNU General Public License v3.0 or later (GPL-3.0-or-later)."
-LangString LIC_TEXT_BOTTOM ${LANG_ENGLISH} "You are not required to accept this license merely to install or run OpenIPScanner. Click Next to continue."
 LangString SEC_CORE_NAME ${LANG_ENGLISH} "OpenIPScanner Application (required)"
 LangString SEC_CORE_DESC ${LANG_ENGLISH} "Installs OpenIPScanner, the Qt runtime libraries, and license notices."
 LangString SEC_STARTMENU_NAME ${LANG_ENGLISH} "Start Menu Shortcut"
@@ -108,8 +101,6 @@ LangString MSG_X64_REQUIRED ${LANG_ENGLISH} "OpenIPScanner requires 64-bit (x64)
 LangString MSG_UNINST_ADMIN_REQUIRED ${LANG_ENGLISH} "OpenIPScanner is installed for all users and requires administrator privileges to uninstall."
 
 ; Localized Strings - German
-LangString LIC_TEXT_TOP ${LANG_GERMAN} "OpenIPScanner ist freie Open-Source-Software unter der GNU General Public License v3.0 oder neuer (GPL-3.0-or-later)."
-LangString LIC_TEXT_BOTTOM ${LANG_GERMAN} "Sie müssen dieser Lizenz nicht zustimmen, um OpenIPScanner lediglich zu installieren oder auszuführen. Klicken Sie auf Weiter, um fortzufahren."
 LangString SEC_CORE_NAME ${LANG_GERMAN} "OpenIPScanner-Anwendung (erforderlich)"
 LangString SEC_CORE_DESC ${LANG_GERMAN} "Installiert OpenIPScanner, die Qt-Laufzeitbibliotheken und die Lizenzhinweise."
 LangString SEC_STARTMENU_NAME ${LANG_GERMAN} "Startmenü-Verknüpfung"
@@ -127,8 +118,6 @@ LangString MSG_X64_REQUIRED ${LANG_GERMAN} "OpenIPScanner erfordert ein 64-Bit-W
 LangString MSG_UNINST_ADMIN_REQUIRED ${LANG_GERMAN} "OpenIPScanner ist für alle Benutzer installiert und erfordert Administratorrechte zur Deinstallation."
 
 ; Localized Strings - Dutch
-LangString LIC_TEXT_TOP ${LANG_DUTCH} "OpenIPScanner is vrije open-sourcesoftware onder de GNU General Public License v3.0 of nieuwer (GPL-3.0-or-later)."
-LangString LIC_TEXT_BOTTOM ${LANG_DUTCH} "U hoeft deze licentie niet te accepteren om OpenIPScanner alleen te installeren of uit te voeren. Klik op Volgende om door te gaan."
 LangString SEC_CORE_NAME ${LANG_DUTCH} "OpenIPScanner-toepassing (vereist)"
 LangString SEC_CORE_DESC ${LANG_DUTCH} "Installeert OpenIPScanner, de Qt-runtimebibliotheken en licentiekennisgevingen."
 LangString SEC_STARTMENU_NAME ${LANG_DUTCH} "Snelkoppeling in Startmenu"
