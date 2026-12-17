@@ -8,7 +8,7 @@ ManifestDPIAware true
 ManifestSupportedOS Win7 Win8 Win8.1 Win10
 
 !define APP_NAME "OpenIPScanner"
-!define APP_VERSION "@PROJECT_VERSION@"
+!define APP_VERSION "@APP_DISPLAY_VERSION@"
 !define APP_PUBLISHER "Open IP Scanner Contributors"
 !define APP_URL "@PROJECT_HOMEPAGE_URL@"
 !define APP_EXE "openipscanner.exe"

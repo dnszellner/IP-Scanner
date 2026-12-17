@@ -5,10 +5,10 @@ on:
   workflow_dispatch:
     inputs:
       version_tag:
-        description: 'Optional: Release-Tag erstellen (z. B. v1.0.0, leer lassen für reinen Test-Build)'
+        description: 'Optional: Release-Tag erstellen (z. B. v0.8-beta, leer lassen für reinen Test-Build)'
         required: false
         default: ''
-  # 2. Baut automatisch, wenn du einen Git-Tag wie v1.0.0 pushst
+  # 2. Baut automatisch, wenn du einen Git-Tag wie v0.8-beta pushst
   push:
     tags:
       - 'v*'

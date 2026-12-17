@@ -1,5 +1,7 @@
 # OpenIPScanner
 
+**Version:** 0.8 Beta
+
 Fast, multi-threaded IPv4 network scanner for Windows and Linux built with C++17 and Qt.
 
 ## Features
@@ -9,6 +11,13 @@ Fast, multi-threaded IPv4 network scanner for Windows and Linux built with C++17
 - Name and service probing: DNS, NetBIOS, mDNS, SMB shares and printers, and TCP port scanning with HTTP, SSH, and FTP banner grabbing.
 - Direct actions: open web interfaces, SMB shares, RDP, SSH, Telnet, VNC, Wake-on-LAN, Windows remote shutdown, live ping, ping logging, and traceroute.
 - Favorites, host comments, Light/Dark themes, English/German/Dutch UI, and export to CSV, HTML, XML, and JSON.
+
+## Release Notes
+
+### 0.8 Beta
+
+- **Windows Installer:** Added a native Windows installer (`OpenIPScanner-Setup.exe` / `OpenIPScanner-Windows-Setup.exe`) built with NSIS 3 (Modern UI 2, English/German/Dutch localization, per-user or all-users installation, Start Menu & Desktop shortcuts, clean uninstaller with optional user-data removal, and silent install flags), replacing the regular Windows `.exe` / binary archive release while keeping `OpenIPScanner-Standalone.exe`.
+- **Documentation:** Updated build, packaging, and third-party license documentation (`readme.md` and `THIRD_PARTY_NOTICES.md`) to cover the Windows installer and version `0.8 Beta`.
 
 ## Dependencies
 

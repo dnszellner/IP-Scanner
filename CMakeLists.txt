@@ -4,10 +4,12 @@ if(POLICY CMP0091)
 endif()
 
 project(OpenIPScanner
-    VERSION 1.0.0
+    VERSION 0.8.0
     DESCRIPTION "Network scanner for Windows and Linux"
     HOMEPAGE_URL "https://github.com/dnszellner/IP-Scanner"
     LANGUAGES CXX)
+
+set(APP_DISPLAY_VERSION "0.8 Beta")
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -108,7 +110,7 @@ target_include_directories(${APP_TARGET} PRIVATE
     $<$<COMPILE_LANGUAGE:CXX>:${CMAKE_CURRENT_SOURCE_DIR}/src/core>
     $<$<COMPILE_LANGUAGE:CXX>:${CMAKE_CURRENT_SOURCE_DIR}/src/ui>)
 target_compile_definitions(${APP_TARGET} PRIVATE
-    APP_VERSION="${PROJECT_VERSION}"
+    APP_VERSION="${APP_DISPLAY_VERSION}"
     APP_HOMEPAGE="${PROJECT_HOMEPAGE_URL}")
 target_link_libraries(${APP_TARGET} PRIVATE
     openipscanner_core
@@ -131,7 +133,6 @@ if(WIN32)
 
     option(BUILD_WINDOWS_INSTALLER "Automatically build Windows NSIS installer during compilation" ON)
 
-    set(MAKENSIS_EXECUTABLE "")
     if(BUILD_WINDOWS_INSTALLER)
         set(_pf86_env "ProgramFiles(x86)")
         find_program(MAKENSIS_EXECUTABLE NAMES makensis
@@ -351,7 +352,7 @@ if(BUILD_TESTING)
             ${CMAKE_CURRENT_SOURCE_DIR}/src/core
             ${CMAKE_CURRENT_SOURCE_DIR}/src/ui)
         target_compile_definitions(openipscanner_tests PRIVATE
-            APP_VERSION="${PROJECT_VERSION}"
+            APP_VERSION="${APP_DISPLAY_VERSION}"
             APP_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
         target_link_libraries(openipscanner_tests PRIVATE
             openipscanner_core

@@ -17,12 +17,12 @@ BEGIN
         BEGIN
             VALUE "CompanyName",      "Open IP Scanner Contributors"
             VALUE "FileDescription",  "OpenIPScanner"
-            VALUE "FileVersion",      "@PROJECT_VERSION@"
+            VALUE "FileVersion",      "@APP_DISPLAY_VERSION@"
             VALUE "InternalName",     "@RC_INTERNAL_NAME@"
             VALUE "LegalCopyright",   "Copyright (C) 2026 Open IP Scanner Contributors (GPLv3)"
             VALUE "OriginalFilename", "@RC_ORIGINAL_FILENAME@"
             VALUE "ProductName",      "OpenIPScanner"
-            VALUE "ProductVersion",   "@PROJECT_VERSION@"
+            VALUE "ProductVersion",   "@APP_DISPLAY_VERSION@"
         END
     END
     BLOCK "VarFileInfo"
