@@ -58,6 +58,15 @@ cp -f "${SRC_DIR}/packaging/icons/openipscanner.png" \
 cat > "${APPDIR}/AppRun" << 'EOF'
 #!/usr/bin/env bash
 HERE="$(dirname "$(readlink -f "${0}")")"
+# Preserve the host environment before prepending bundle paths so launched host apps stay clean
+export OIS_BUNDLE_DIR="${HERE}"
+export OIS_ENV_SAVED=1
+if [ "${PATH+x}" = "x" ]; then export OIS_ORIG_PATH="${PATH}"; fi
+if [ "${LD_LIBRARY_PATH+x}" = "x" ]; then export OIS_ORIG_LD_LIBRARY_PATH="${LD_LIBRARY_PATH}"; fi
+if [ "${QT_PLUGIN_PATH+x}" = "x" ]; then export OIS_ORIG_QT_PLUGIN_PATH="${QT_PLUGIN_PATH}"; fi
+if [ "${QT_QPA_PLATFORM_PLUGIN_PATH+x}" = "x" ]; then export OIS_ORIG_QT_QPA_PLATFORM_PLUGIN_PATH="${QT_QPA_PLATFORM_PLUGIN_PATH}"; fi
+if [ "${XDG_DATA_DIRS+x}" = "x" ]; then export OIS_ORIG_XDG_DATA_DIRS="${XDG_DATA_DIRS}"; fi
+if [ "${QT_QPA_PLATFORM+x}" = "x" ]; then export OIS_ORIG_QT_QPA_PLATFORM="${QT_QPA_PLATFORM}"; fi
 export PATH="${HERE}/usr/bin:${PATH}"
 export LD_LIBRARY_PATH="${HERE}/usr/lib:${LD_LIBRARY_PATH:-}"
 export QT_PLUGIN_PATH="${HERE}/usr/plugins"

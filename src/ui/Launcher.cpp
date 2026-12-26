@@ -12,6 +12,7 @@
 #include <QMutex>
 #include <QMutexLocker>
 #include <QProcess>
+#include <QProcessEnvironment>
 #include <QRegularExpression>
 #include <QSet>
 #include <QSettings>
@@ -300,16 +301,31 @@ static bool isRunningInFlatpak()
     return s_inFlatpak;
 }
 
+static QProcessEnvironment hostProcessEnvironment()
+{
+    return Launcher::sanitizeLinuxChildEnvironment(QProcessEnvironment::systemEnvironment());
+}
+
+static QString flatpakSpawnExecutable()
+{
+    const QString inPath = QStandardPaths::findExecutable(QStringLiteral("flatpak-spawn"));
+    if (!inPath.isEmpty())
+        return inPath;
+    const QString fallback = QStringLiteral("/usr/bin/flatpak-spawn");
+    return QFileInfo::exists(fallback) ? fallback : QStringLiteral("flatpak-spawn");
+}
+
 static QString runHostCommand(const QString &program, const QStringList &args, int timeoutMs, bool *ok = nullptr)
 {
     if (ok)
         *ok = false;
     QProcess p;
+    p.setProcessEnvironment(hostProcessEnvironment());
     if (isRunningInFlatpak()) {
         QStringList spawnArgs;
         spawnArgs << QStringLiteral("--host") << program;
         spawnArgs.append(args);
-        p.start(QStringLiteral("flatpak-spawn"), spawnArgs);
+        p.start(flatpakSpawnExecutable(), spawnArgs);
     } else {
         p.start(program, args);
     }
@@ -329,13 +345,19 @@ static QString runHostCommand(const QString &program, const QStringList &args, i
 
 static bool startHostProcessDetached(const QString &program, const QStringList &args)
 {
+    QProcess proc;
+    proc.setProcessEnvironment(hostProcessEnvironment());
     if (isRunningInFlatpak()) {
         QStringList spawnArgs;
         spawnArgs << QStringLiteral("--host") << program;
         spawnArgs.append(args);
-        return QProcess::startDetached(QStringLiteral("flatpak-spawn"), spawnArgs);
+        proc.setProgram(flatpakSpawnExecutable());
+        proc.setArguments(spawnArgs);
+    } else {
+        proc.setProgram(program);
+        proc.setArguments(args);
     }
-    return QProcess::startDetached(program, args);
+    return proc.startDetached();
 }
 
 static QString findHostExecutable(const QString &name)
@@ -349,7 +371,24 @@ static QString findHostExecutable(const QString &name)
             const QFileInfo fi(trimmed);
             return (fi.exists() && fi.isFile() && fi.isExecutable()) ? fi.absoluteFilePath() : QString();
         }
-        return QStandardPaths::findExecutable(trimmed);
+        const QString inPath = QStandardPaths::findExecutable(trimmed);
+        if (!inPath.isEmpty())
+            return inPath;
+        const QStringList extraDirs = {
+            QStringLiteral("/usr/local/bin"),
+            QStringLiteral("/usr/bin"),
+            QStringLiteral("/bin"),
+            QStringLiteral("/snap/bin"),
+            QDir::homePath() + QStringLiteral("/.local/bin"),
+            QStringLiteral("/var/lib/flatpak/exports/bin"),
+            QDir::homePath() + QStringLiteral("/.local/share/flatpak/exports/bin")
+        };
+        for (const QString &dir : extraDirs) {
+            const QFileInfo fi(QDir(dir).filePath(trimmed));
+            if (fi.exists() && fi.isFile() && fi.isExecutable())
+                return fi.absoluteFilePath();
+        }
+        return QString();
     }
 
     struct ExecCache {
@@ -374,7 +413,10 @@ static QString findHostExecutable(const QString &name)
     bool ok = false;
     const QString resolved = runHostCommand(
         QStringLiteral("/bin/sh"),
-        {QStringLiteral("-c"), QStringLiteral("command -v \"$1\" 2>/dev/null"), QStringLiteral("_"), trimmed},
+        {QStringLiteral("-c"),
+         QStringLiteral("PATH=\"${PATH}:/usr/local/bin:/usr/bin:/bin:/snap/bin:${HOME}/.local/bin\" command -v \"$1\" 2>/dev/null"),
+         QStringLiteral("_"),
+         trimmed},
         1200,
         &ok).trimmed();
     const QString result = ok ? resolved : QString();
@@ -382,6 +424,91 @@ static QString findHostExecutable(const QString &name)
     QMutexLocker locker(&s_cache.mutex);
     s_cache.entries.insert(trimmed, result);
     return result;
+}
+
+static QString resolveHostCanonicalPath(const QString &path)
+{
+    if (path.isEmpty())
+        return QString();
+    if (!isRunningInFlatpak()) {
+        const QString canonical = QFileInfo(path).canonicalFilePath();
+        return canonical.isEmpty() ? path : canonical;
+    }
+    bool ok = false;
+    const QString resolved = runHostCommand(
+        QStringLiteral("readlink"), {QStringLiteral("-f"), path}, 1200, &ok).trimmed();
+    return (ok && !resolved.isEmpty()) ? resolved : path;
+}
+
+static QString readSimpleConfigValue(const QString &filePath, const QString &section, const QString &key)
+{
+    if (filePath.isEmpty())
+        return QString();
+    QFile f(filePath);
+    if (!f.open(QIODevice::ReadOnly | QIODevice::Text))
+        return QString();
+
+    bool inSection = section.isEmpty();
+    const QString wantedSection = section.isEmpty() ? QString() : (QLatin1Char('[') + section + QLatin1Char(']'));
+    const QString prefix = key + QLatin1Char('=');
+    QTextStream in(&f);
+    while (!in.atEnd()) {
+        const QString line = in.readLine().trimmed();
+        if (line.isEmpty() || line.startsWith(QLatin1Char('#')) || line.startsWith(QLatin1Char(';')))
+            continue;
+        if (line.startsWith(QLatin1Char('[')) && line.endsWith(QLatin1Char(']'))) {
+            inSection = section.isEmpty() ? false : (line == wantedSection);
+            continue;
+        }
+        if (inSection && line.startsWith(prefix))
+            return line.mid(prefix.size()).trimmed();
+    }
+    return QString();
+}
+
+static QStringList resolveDesktopFileCommand(const QString &desktopId)
+{
+    QString id = desktopId.trimmed();
+    if (id.isEmpty() || id.contains(QLatin1Char('/')) || id.contains(QLatin1String("..")))
+        return {};
+    if (!id.endsWith(QLatin1String(".desktop"), Qt::CaseInsensitive))
+        id += QStringLiteral(".desktop");
+
+    QStringList searchDirs = {
+        QDir::homePath() + QStringLiteral("/.local/share/applications"),
+        QDir::homePath() + QStringLiteral("/.local/share/flatpak/exports/share/applications"),
+        QStringLiteral("/var/lib/flatpak/exports/share/applications"),
+        QStringLiteral("/var/lib/snapd/desktop/applications"),
+        QStringLiteral("/usr/local/share/applications"),
+        QStringLiteral("/usr/share/applications")
+    };
+    const QString xdgDataDirs = hostProcessEnvironment().value(QStringLiteral("XDG_DATA_DIRS"));
+    if (!xdgDataDirs.isEmpty()) {
+        const QStringList dirs = xdgDataDirs.split(QLatin1Char(':'), Qt::SkipEmptyParts);
+        for (const QString &d : dirs) {
+            const QString appDir = QDir(d.trimmed()).filePath(QStringLiteral("applications"));
+            if (!searchDirs.contains(appDir))
+                searchDirs.append(appDir);
+        }
+    }
+    if (isRunningInFlatpak()) {
+        for (const QString &d : {QStringLiteral("/run/host/usr/local/share/applications"),
+                                 QStringLiteral("/run/host/usr/share/applications")}) {
+            if (!searchDirs.contains(d))
+                searchDirs.append(d);
+        }
+    }
+
+    for (const QString &dir : searchDirs) {
+        const QString candidate = QDir(dir).filePath(id);
+        if (!QFileInfo::exists(candidate))
+            continue;
+        const QString execLine = readSimpleConfigValue(candidate, QStringLiteral("Desktop Entry"), QStringLiteral("Exec"));
+        const QStringList parsed = Launcher::parseDesktopExecLine(execLine);
+        if (!parsed.isEmpty())
+            return parsed;
+    }
+    return {};
 }
 
 /// Reads a GSettings string value (returns an empty string if gsettings or the schema is unavailable).
@@ -406,32 +533,76 @@ static QList<QStringList> preferredTerminals()
     QList<QStringList> result;
     const QString desktop = qEnvironmentVariable("XDG_CURRENT_DESKTOP").toUpper();
 
-    // KDE Plasma: System Settings -> Default Applications -> Terminal Emulator
+    // 1. Explicit $TERMINAL environment variable
+    const QString envTerminal = qEnvironmentVariable("TERMINAL").trimmed();
+    if (!envTerminal.isEmpty()) {
+        const QStringList parts = QProcess::splitCommand(envTerminal);
+        if (!parts.isEmpty())
+            result.append(parts);
+    }
+
+    // 2. KDE Plasma: System Settings -> Default Applications -> Terminal Emulator
     if (desktop.contains(QLatin1String("KDE"))) {
-        const QString kdeglobals = QStandardPaths::locate(QStandardPaths::GenericConfigLocation, QStringLiteral("kdeglobals"));
-        if (!kdeglobals.isEmpty()) {
-            QSettings kde(kdeglobals, QSettings::IniFormat);
-            const QString app = kde.value(QStringLiteral("General/TerminalApplication")).toString().trimmed();
-            const QStringList parts = QProcess::splitCommand(app);
-            if (!parts.isEmpty())
-                result.append(parts);
+        QStringList kdeFiles;
+        const QString homeKde = QDir::homePath() + QStringLiteral("/.config/kdeglobals");
+        if (QFileInfo::exists(homeKde))
+            kdeFiles.append(homeKde);
+        const QString locatedKde = QStandardPaths::locate(QStandardPaths::GenericConfigLocation, QStringLiteral("kdeglobals"));
+        if (!locatedKde.isEmpty() && !kdeFiles.contains(locatedKde))
+            kdeFiles.append(locatedKde);
+
+        bool kdeFound = false;
+        for (const QString &kdeglobals : kdeFiles) {
+            const QString service = readSimpleConfigValue(kdeglobals, QStringLiteral("General"), QStringLiteral("TerminalService"));
+            if (!service.isEmpty()) {
+                const QStringList serviceCmd = resolveDesktopFileCommand(service);
+                if (!serviceCmd.isEmpty()) {
+                    result.append(serviceCmd);
+                    kdeFound = true;
+                }
+            }
+            const QString app = readSimpleConfigValue(kdeglobals, QStringLiteral("General"), QStringLiteral("TerminalApplication"));
+            const QStringList appParts = QProcess::splitCommand(app);
+            if (!appParts.isEmpty()) {
+                result.append(appParts);
+                kdeFound = true;
+            }
         }
-        if (result.isEmpty())
+        if (!kdeFound)
             result.append({QStringLiteral("konsole")});
     }
 
-    // Freedesktop default-terminal spec (xdg-terminal-exec), used by newer GNOME / distributions
-    if (!findHostExecutable(QStringLiteral("xdg-terminal-exec")).isEmpty())
-        result.append({QStringLiteral("xdg-terminal-exec")});
+    // 3. XFCE: Settings -> Default Applications -> Utilities -> Terminal Emulator
+    if (desktop.contains(QLatin1String("XFCE"))) {
+        const QString helpersRc = QDir::homePath() + QStringLiteral("/.config/xfce4/helpers.rc");
+        QString xfceTerm = readSimpleConfigValue(helpersRc, QString(), QStringLiteral("TerminalEmulator"));
+        if (xfceTerm == QLatin1String("debian-x-terminal-emulator"))
+            xfceTerm = QStringLiteral("x-terminal-emulator");
+        const QStringList parts = QProcess::splitCommand(xfceTerm);
+        if (!parts.isEmpty())
+            result.append(parts);
+        else
+            result.append({QStringLiteral("xfce4-terminal")});
+    }
 
-    // GNOME / Cinnamon / MATE default terminal keys
+    // 4. LXQt: Session Settings -> Default Applications -> Terminal Emulator
+    if (desktop.contains(QLatin1String("LXQT"))) {
+        const QString lxqtConf = QDir::homePath() + QStringLiteral("/.config/lxqt/session.conf");
+        const QString lxqtTerm = readSimpleConfigValue(lxqtConf, QStringLiteral("General"), QStringLiteral("terminal"));
+        const QStringList parts = QProcess::splitCommand(lxqtTerm);
+        if (!parts.isEmpty())
+            result.append(parts);
+        else
+            result.append({QStringLiteral("qterminal")});
+    }
+
+    // 5. Cinnamon / MATE default terminal GSettings keys
     struct Schema { const char *schema; const char *execKey; const char *argKey; };
-    const Schema schemas[] = {
+    const Schema deSchemas[] = {
         {"org.cinnamon.desktop.default-applications.terminal", "exec", "exec-arg"},
         {"org.mate.applications-terminal", "exec", "exec-arg"},
-        {"org.gnome.desktop.default-applications.terminal", "exec", "exec-arg"},
     };
-    for (const Schema &s : schemas) {
+    for (const Schema &s : deSchemas) {
         const QString schema = QString::fromLatin1(s.schema);
         if (schema.contains(QLatin1String("cinnamon")) && !desktop.contains(QLatin1String("CINNAMON")))
             continue;
@@ -446,6 +617,28 @@ static QList<QStringList> preferredTerminals()
             entry.append(QString(QChar(0x01)) + execArg);
         result.append(entry);
     }
+
+    // 6. Freedesktop default-terminal spec (xdg-terminal-exec), used by newer GNOME / distributions
+    if (!findHostExecutable(QStringLiteral("xdg-terminal-exec")).isEmpty())
+        result.append({QStringLiteral("xdg-terminal-exec")});
+
+    // 7. GNOME default terminal GSettings key
+    {
+        const QString gnomeSchema = QStringLiteral("org.gnome.desktop.default-applications.terminal");
+        const QStringList parts = QProcess::splitCommand(gsettingsString(gnomeSchema, QStringLiteral("exec")));
+        if (!parts.isEmpty()) {
+            QStringList entry = parts;
+            const QString execArg = gsettingsString(gnomeSchema, QStringLiteral("exec-arg"));
+            if (!execArg.isEmpty())
+                entry.append(QString(QChar(0x01)) + execArg);
+            result.append(entry);
+        }
+    }
+
+    // 8. Debian / Ubuntu / Mint system default terminal alternative
+    if (!findHostExecutable(QStringLiteral("x-terminal-emulator")).isEmpty())
+        result.append({QStringLiteral("x-terminal-emulator")});
+
     return result;
 }
 
@@ -464,26 +657,48 @@ static bool startTerminal(QStringList term, const QStringList &command)
     if (resolvedProgram.isEmpty())
         return false;
 
-    // Each terminal emulator has its own way of receiving the command to execute
-    const QString name = QFileInfo(resolvedProgram).fileName();
-    QStringList args = term;
-    if (name == QLatin1String("xdg-terminal-exec") || name == QLatin1String("kitty") || name == QLatin1String("foot")) {
-        // command is passed directly
-    } else if (name == QLatin1String("gnome-terminal") || name == QLatin1String("kgx")
-               || name == QLatin1String("ptyxis") || name == QLatin1String("gnome-console")) {
-        args << QStringLiteral("--");
-    } else if (name == QLatin1String("wezterm")) {
-        args << QStringLiteral("start") << QStringLiteral("--");
-    } else if (name == QLatin1String("xfce4-terminal") || name == QLatin1String("mate-terminal")
-               || name == QLatin1String("terminator") || name == QLatin1String("tilix")) {
-        args << QStringLiteral("-x");
-    } else if (!execArgHint.isEmpty()) {
-        args << execArgHint;
-    } else {
-        args << QStringLiteral("-e"); // konsole, xterm, alacritty, ghostty, x-terminal-emulator, ...
+    QString effectiveProgram = resolvedProgram;
+    const QString canonicalPath = resolveHostCanonicalPath(resolvedProgram);
+    QString effectiveName = QFileInfo(canonicalPath).fileName().toLower();
+
+    // Snap binaries in /snap/bin/* are symlinks to /usr/bin/snap (and busybox applets to busybox):
+    // preserve the symlink name so terminal CLI flags match the actual terminal program.
+    if (effectiveName == QLatin1String("snap") || effectiveName == QLatin1String("busybox")) {
+        effectiveName = QFileInfo(resolvedProgram).fileName().toLower();
     }
-    args << command;
-    return startHostProcessDetached(resolvedProgram, args);
+
+    // Flatpak terminal .desktop entries invoke `flatpak run [--command=...] <appId>`
+    if (effectiveName == QLatin1String("flatpak") && term.contains(QStringLiteral("run"))) {
+        QString detected;
+        const int runIdx = term.indexOf(QStringLiteral("run"));
+        for (int i = runIdx + 1; i < term.size(); ++i) {
+            const QString &arg = term.at(i);
+            if (arg.startsWith(QLatin1String("--command="))) {
+                detected = QFileInfo(arg.mid(10).trimmed()).fileName().toLower();
+                break;
+            }
+            if (!arg.startsWith(QLatin1Char('-')))
+                detected = arg.trimmed().toLower();
+        }
+        if (!detected.isEmpty())
+            effectiveName = detected;
+    }
+
+    // Unwrap Debian/Ubuntu Perl wrapper scripts when the real binary is installed
+    if (effectiveName == QLatin1String("gnome-terminal.wrapper")
+        || effectiveName == QLatin1String("xfce4-terminal.wrapper")
+        || effectiveName == QLatin1String("mate-terminal.wrapper")
+        || effectiveName == QLatin1String("tilix.wrapper")) {
+        const QString realName = effectiveName.left(effectiveName.size() - 8); // strip ".wrapper"
+        const QString realBin = findHostExecutable(realName);
+        if (!realBin.isEmpty()) {
+            effectiveProgram = realBin;
+            effectiveName = realName;
+        }
+    }
+
+    const QStringList args = Launcher::buildLinuxTerminalArguments(effectiveName, term, execArgHint, command);
+    return startHostProcessDetached(effectiveProgram, args);
 }
 
 /// Queries xdg-mime for the default .desktop handler of a MIME type / URI scheme (cached 5s).
@@ -517,7 +732,7 @@ static QString xdgDefaultDesktopId(const QString &mimeType)
             1500,
             &ok);
         if (ok)
-            result = out.trimmed().toLower();
+            result = out.trimmed();
     }
 
     QMutexLocker locker(&s_cache.mutex);
@@ -605,6 +820,118 @@ static QString findFirstLinuxBinary(const QStringList &names)
 static QString findLinuxTelnetExecutable()
 {
     return findFirstLinuxBinary({QStringLiteral("telnet"), QStringLiteral("telnet-ssl")});
+}
+
+static bool openHostUrl(const QUrl &url)
+{
+    if (isRunningInFlatpak()) {
+        const QString scheme = url.scheme().toLower();
+        const bool isRemoteScheme = (scheme == QLatin1String("vnc")
+                                     || scheme == QLatin1String("rdp")
+                                     || scheme == QLatin1String("ssh")
+                                     || scheme == QLatin1String("telnet"));
+        if (isRemoteScheme) {
+            if (tryStartInstalled(QStringLiteral("xdg-open"), {url.toString()}))
+                return true;
+            if (tryStartInstalled(QStringLiteral("gio"), {QStringLiteral("open"), url.toString()}))
+                return true;
+            return QDesktopServices::openUrl(url);
+        }
+        if (QDesktopServices::openUrl(url))
+            return true;
+        if (tryStartInstalled(QStringLiteral("xdg-open"), {url.toString()}))
+            return true;
+        return tryStartInstalled(QStringLiteral("gio"), {QStringLiteral("open"), url.toString()});
+    }
+    if (tryStartInstalled(QStringLiteral("xdg-open"), {url.toString()}))
+        return true;
+    if (tryStartInstalled(QStringLiteral("gio"), {QStringLiteral("open"), url.toString()}))
+        return true;
+    return QDesktopServices::openUrl(url);
+}
+
+static bool tryLaunchDesktopHandler(RemoteProtocol protocol,
+                                    const QString &desktopId,
+                                    quint32 ip,
+                                    quint16 port,
+                                    const QString &uri,
+                                    const QString &user = QString())
+{
+    if (desktopId.isEmpty() || desktopId.contains(QLatin1String("openipscanner"), Qt::CaseInsensitive))
+        return false;
+
+    QStringList cmd = resolveDesktopFileCommand(desktopId);
+    if (!cmd.isEmpty()) {
+        const QString prog = cmd.takeFirst();
+        const QString resolvedProg = findHostExecutable(prog);
+        if (!resolvedProg.isEmpty()) {
+            const QString hintName = cmd.isEmpty() ? resolvedProg : cmd.last();
+            QStringList finalArgs = cmd;
+            finalArgs.append(Launcher::buildCustomArguments(protocol, hintName, QString(), ip, port, user));
+            if (startHostProcessDetached(resolvedProg, finalArgs))
+                return true;
+        }
+    }
+    return openHostUrl(QUrl(uri));
+}
+
+static bool launchCommandInLinuxTerminal(const QStringList &command)
+{
+    // 1. User's configured desktop environment terminal
+    for (const QStringList &term : preferredTerminals()) {
+        if (startTerminal(term, command))
+            return true;
+    }
+
+    // 2. Well-known native Linux terminal emulators
+    const QStringList fallbacks = {
+        QStringLiteral("ptyxis"),
+        QStringLiteral("kgx"),
+        QStringLiteral("gnome-console"),
+        QStringLiteral("gnome-terminal"),
+        QStringLiteral("konsole"),
+        QStringLiteral("xfce4-terminal"),
+        QStringLiteral("mate-terminal"),
+        QStringLiteral("tilix"),
+        QStringLiteral("terminator"),
+        QStringLiteral("qterminal"),
+        QStringLiteral("lxterminal"),
+        QStringLiteral("cosmic-term"),
+        QStringLiteral("alacritty"),
+        QStringLiteral("kitty"),
+        QStringLiteral("ghostty"),
+        QStringLiteral("wezterm"),
+        QStringLiteral("foot"),
+        QStringLiteral("blackbox"),
+        QStringLiteral("blackbox-terminal"),
+        QStringLiteral("rio"),
+        QStringLiteral("deepin-terminal"),
+        QStringLiteral("sakura"),
+        QStringLiteral("urxvt"),
+        QStringLiteral("xterm"),
+        QStringLiteral("uxterm")
+    };
+    for (const QString &term : fallbacks) {
+        if (startTerminal({term}, command))
+            return true;
+    }
+
+    // 3. Flatpak terminal fallbacks
+    struct FlatpakTerminal { const char *appId; const char *name; };
+    const FlatpakTerminal flatpakTerms[] = {
+        {"app.devsuite.Ptyxis", "ptyxis"},
+        {"org.gnome.Console", "kgx"},
+        {"org.kde.konsole", "konsole"},
+        {"org.wezfurlong.wezterm", "wezterm"},
+        {"com.raggesilver.BlackBox", "blackbox"}
+    };
+    for (const FlatpakTerminal &ft : flatpakTerms) {
+        const QStringList termArgs = Launcher::buildLinuxTerminalArguments(
+            QString::fromLatin1(ft.name), {}, {}, command);
+        if (tryStartFlatpak(QString::fromLatin1(ft.appId), termArgs))
+            return true;
+    }
+    return false;
 }
 #endif
 
@@ -809,6 +1136,255 @@ QStringList Launcher::buildCustomArguments(RemoteProtocol protocol,
     return {};
 }
 
+QProcessEnvironment Launcher::sanitizeLinuxChildEnvironment(const QProcessEnvironment &input)
+{
+    QProcessEnvironment env = input;
+
+    QStringList bundlePrefixes;
+    for (const QString &var : {QStringLiteral("OIS_BUNDLE_DIR"), QStringLiteral("APPDIR")}) {
+        QString p = env.value(var).trimmed();
+        while (p.size() > 1 && p.endsWith(QLatin1Char('/')))
+            p.chop(1);
+        if (!p.isEmpty() && !bundlePrefixes.contains(p))
+            bundlePrefixes.append(p);
+    }
+
+    if (env.value(QStringLiteral("OIS_ENV_SAVED")) == QLatin1String("1")) {
+        struct RestorePair { const char *target; const char *saved; bool keepIfOrigMissing; };
+        const RestorePair pairs[] = {
+            {"PATH", "OIS_ORIG_PATH", true},
+            {"LD_LIBRARY_PATH", "OIS_ORIG_LD_LIBRARY_PATH", false},
+            {"QT_PLUGIN_PATH", "OIS_ORIG_QT_PLUGIN_PATH", false},
+            {"QT_QPA_PLATFORM_PLUGIN_PATH", "OIS_ORIG_QT_QPA_PLATFORM_PLUGIN_PATH", false},
+            {"XDG_DATA_DIRS", "OIS_ORIG_XDG_DATA_DIRS", true},
+            {"QT_QPA_PLATFORM", "OIS_ORIG_QT_QPA_PLATFORM", false}
+        };
+        for (const RestorePair &pair : pairs) {
+            const QString targetKey = QString::fromLatin1(pair.target);
+            const QString savedKey = QString::fromLatin1(pair.saved);
+            if (env.contains(savedKey))
+                env.insert(targetKey, env.value(savedKey));
+            else if (!pair.keepIfOrigMissing)
+                env.remove(targetKey);
+        }
+    }
+
+    auto isBundlePathEntry = [&bundlePrefixes](const QString &rawEntry) -> bool {
+        QString entry = rawEntry.trimmed();
+        if (entry.isEmpty())
+            return true;
+        while (entry.size() > 1 && entry.endsWith(QLatin1Char('/')))
+            entry.chop(1);
+        for (const QString &prefix : bundlePrefixes) {
+            if (entry == prefix || entry.startsWith(prefix + QLatin1Char('/')))
+                return true;
+        }
+        if (entry == QLatin1String("/app/lib") || entry.startsWith(QLatin1String("/app/lib/"))
+            || entry == QLatin1String("/app/plugins") || entry.startsWith(QLatin1String("/app/plugins/"))) {
+            return true;
+        }
+        if (entry.contains(QLatin1String("/.mount_"))
+            || entry.contains(QLatin1String("/openipscanner-appimage."))) {
+            return true;
+        }
+        return false;
+    };
+
+    for (const QString &key : {QStringLiteral("LD_LIBRARY_PATH"),
+                               QStringLiteral("QT_PLUGIN_PATH"),
+                               QStringLiteral("QT_QPA_PLATFORM_PLUGIN_PATH"),
+                               QStringLiteral("XDG_DATA_DIRS"),
+                               QStringLiteral("PATH")}) {
+        if (!env.contains(key))
+            continue;
+        const QStringList parts = env.value(key).split(QLatin1Char(':'), Qt::SkipEmptyParts);
+        QStringList kept;
+        kept.reserve(parts.size());
+        for (const QString &part : parts) {
+            if (!isBundlePathEntry(part))
+                kept.append(part);
+        }
+        if (kept.isEmpty()) {
+            if (key != QLatin1String("PATH"))
+                env.remove(key);
+        } else {
+            env.insert(key, kept.join(QLatin1Char(':')));
+        }
+    }
+
+    for (const QString &internalKey : {QStringLiteral("OIS_ENV_SAVED"),
+                                       QStringLiteral("OIS_BUNDLE_DIR"),
+                                       QStringLiteral("OIS_ORIG_PATH"),
+                                       QStringLiteral("OIS_ORIG_LD_LIBRARY_PATH"),
+                                       QStringLiteral("OIS_ORIG_QT_PLUGIN_PATH"),
+                                       QStringLiteral("OIS_ORIG_QT_QPA_PLATFORM_PLUGIN_PATH"),
+                                       QStringLiteral("OIS_ORIG_XDG_DATA_DIRS"),
+                                       QStringLiteral("OIS_ORIG_QT_QPA_PLATFORM"),
+                                       QStringLiteral("APPIMAGE"),
+                                       QStringLiteral("APPDIR"),
+                                       QStringLiteral("OWD")}) {
+        env.remove(internalKey);
+    }
+
+    return env;
+}
+
+QStringList Launcher::parseDesktopExecLine(const QString &execValue)
+{
+    const QStringList raw = QProcess::splitCommand(execValue.trimmed());
+    if (raw.isEmpty())
+        return {};
+
+    int idx = 0;
+    const QString firstName = QFileInfo(raw.first()).fileName();
+    if (firstName == QLatin1String("env")) {
+        ++idx;
+        static const QRegularExpression envAssignRx(QStringLiteral("^[A-Za-z_][A-Za-z0-9_]*="));
+        while (idx < raw.size()) {
+            const QString &tok = raw.at(idx);
+            if (tok == QLatin1String("-u") || tok == QLatin1String("--unset")) {
+                idx += 2;
+                continue;
+            }
+            if (tok == QLatin1String("-i") || tok.startsWith(QLatin1String("--ignore-environment"))) {
+                ++idx;
+                continue;
+            }
+            if (envAssignRx.match(tok).hasMatch()) {
+                ++idx;
+                continue;
+            }
+            break;
+        }
+    }
+
+    static const QSet<QString> fieldCodes = {
+        QStringLiteral("%f"), QStringLiteral("%F"),
+        QStringLiteral("%u"), QStringLiteral("%U"),
+        QStringLiteral("%d"), QStringLiteral("%D"),
+        QStringLiteral("%n"), QStringLiteral("%N"),
+        QStringLiteral("%i"), QStringLiteral("%c"),
+        QStringLiteral("%k"), QStringLiteral("%v"),
+        QStringLiteral("%m"), QStringLiteral("@@"),
+        QStringLiteral("@@u")
+    };
+
+    bool isFlatpakRun = false;
+    if (idx < raw.size() && QFileInfo(raw.at(idx)).fileName() == QLatin1String("flatpak")) {
+        for (int j = idx + 1; j < raw.size(); ++j) {
+            if (raw.at(j) == QLatin1String("run")) {
+                isFlatpakRun = true;
+                break;
+            }
+        }
+    }
+
+    QStringList result;
+    for (; idx < raw.size(); ++idx) {
+        const QString &tok = raw.at(idx);
+        if (tok.isEmpty() || fieldCodes.contains(tok))
+            continue;
+        if (isFlatpakRun && tok == QLatin1String("--file-forwarding"))
+            continue;
+        result.append(tok);
+    }
+    return result;
+}
+
+QStringList Launcher::buildLinuxTerminalArguments(const QString &terminalName,
+                                                  const QStringList &baseArgs,
+                                                  const QString &execArgHint,
+                                                  const QStringList &command)
+{
+    auto posixShellJoin = [](const QStringList &parts) -> QString {
+        QStringList quoted;
+        quoted.reserve(parts.size());
+        for (QString p : parts) {
+            p.replace(QLatin1Char('\''), QStringLiteral("'\\''"));
+            quoted.append(QLatin1Char('\'') + p + QLatin1Char('\''));
+        }
+        return quoted.join(QLatin1Char(' '));
+    };
+
+    QString name = terminalName.trimmed().toLower();
+    if (name == QLatin1String("app.devsuite.ptyxis")) {
+        name = QStringLiteral("ptyxis");
+    } else if (name == QLatin1String("org.gnome.console")) {
+        name = QStringLiteral("kgx");
+    } else if (name == QLatin1String("org.kde.konsole")) {
+        name = QStringLiteral("konsole");
+    } else if (name == QLatin1String("org.wezfurlong.wezterm")) {
+        name = QStringLiteral("wezterm");
+    } else if (name == QLatin1String("com.raggesilver.blackbox")) {
+        name = QStringLiteral("blackbox");
+    } else if (name.endsWith(QLatin1String(".appimage"))) {
+        static const char *const knownAppImageTerms[] = {
+            "wezterm", "kitty", "foot", "ptyxis", "gnome-terminal", "gnome-console",
+            "kgx", "xfce4-terminal", "mate-terminal", "terminator", "tilix",
+            "blackbox", "konsole", "alacritty", "ghostty", "cosmic-term",
+            "qterminal", "lxterminal", "rio", "sakura", "urxvt", "xterm"
+        };
+        for (const char *known : knownAppImageTerms) {
+            if (name.contains(QLatin1String(known))) {
+                name = QString::fromLatin1(known);
+                break;
+            }
+        }
+    }
+    QStringList args = baseArgs;
+
+    if (name == QLatin1String("xdg-terminal-exec")
+        || name == QLatin1String("kitty")
+        || name == QLatin1String("foot")) {
+        args.append(command);
+    } else if (name == QLatin1String("gnome-terminal")
+               || name == QLatin1String("kgx")
+               || name == QLatin1String("gnome-console")
+               || name == QLatin1String("ptyxis")) {
+        args << QStringLiteral("--");
+        args.append(command);
+    } else if (name == QLatin1String("wezterm")) {
+        args << QStringLiteral("start") << QStringLiteral("--");
+        args.append(command);
+    } else if (name == QLatin1String("xfce4-terminal")
+               || name == QLatin1String("mate-terminal")
+               || name == QLatin1String("terminator")
+               || name == QLatin1String("gnome-terminal.wrapper")
+               || name == QLatin1String("xfce4-terminal.wrapper")
+               || name == QLatin1String("mate-terminal.wrapper")) {
+        args << QStringLiteral("-x");
+        args.append(command);
+    } else if (name == QLatin1String("tilix") || name == QLatin1String("tilix.wrapper")) {
+        args << QStringLiteral("-e") << posixShellJoin(command);
+    } else if (name == QLatin1String("blackbox") || name == QLatin1String("blackbox-terminal")) {
+        args << QStringLiteral("-c") << posixShellJoin(command);
+    } else if (name == QLatin1String("konsole")
+               || name == QLatin1String("alacritty")
+               || name == QLatin1String("ghostty")
+               || name == QLatin1String("cosmic-term")
+               || name == QLatin1String("qterminal")
+               || name == QLatin1String("lxterminal")
+               || name == QLatin1String("xterm")
+               || name == QLatin1String("uxterm")
+               || name == QLatin1String("urxvt")
+               || name == QLatin1String("rxvt")
+               || name == QLatin1String("st")
+               || name == QLatin1String("rio")
+               || name == QLatin1String("deepin-terminal")
+               || name == QLatin1String("sakura")) {
+        args << QStringLiteral("-e");
+        args.append(command);
+    } else if (!execArgHint.isEmpty()) {
+        args << execArgHint;
+        args.append(command);
+    } else {
+        args << QStringLiteral("-e");
+        args.append(command);
+    }
+
+    return args;
+}
+
 QVector<RemoteClientOption> Launcher::availableClients(RemoteProtocol protocol)
 {
     QVector<RemoteClientOption> options;
@@ -974,13 +1550,13 @@ QVector<RemoteClientOption> Launcher::availableClients(RemoteProtocol protocol)
 
     case RemoteProtocol::Vnc: {
         addOpt(QStringLiteral("tigervnc"), QStringLiteral("TigerVNC Viewer"),
-               detectNativeOrFlatpak({QStringLiteral("xtigervncviewer"), QStringLiteral("vncviewer")},
+               detectNativeOrFlatpak({QStringLiteral("xtigervncviewer"), QStringLiteral("tigervncviewer"), QStringLiteral("vncviewer")},
                                      QStringLiteral("org.tigervnc.vncviewer")));
         addOpt(QStringLiteral("tightvnc"), QStringLiteral("TightVNC Viewer"),
-               findFirstLinuxBinary({QStringLiteral("tightvncviewer")}));
+               findFirstLinuxBinary({QStringLiteral("xtightvncviewer"), QStringLiteral("tightvncviewer")}));
 
         QString realVncPath;
-        if (const QString bin = findFirstLinuxBinary({QStringLiteral("vncviewer")});
+        if (const QString bin = findFirstLinuxBinary({QStringLiteral("realvnc-vncviewer"), QStringLiteral("vncviewer")});
             !bin.isEmpty() && bin.toLower().contains(QLatin1String("realvnc"))) {
             realVncPath = bin;
         } else if (flatpaks.contains(QStringLiteral("com.realvnc.VNCViewer"))) {
@@ -1098,15 +1674,20 @@ QString Launcher::resolveAutoClientDescription(RemoteProtocol protocol)
     switch (protocol) {
     case RemoteProtocol::Rdp: {
         const QString def = xdgDefaultDesktopId(QStringLiteral("x-scheme-handler/rdp"));
-        if (def.contains(QLatin1String("krdc")) || (def.isEmpty() && desktop.contains(QLatin1String("KDE")))) {
+        const QString defLower = def.toLower();
+        if (defLower.contains(QLatin1String("krdc")) || (def.isEmpty() && desktop.contains(QLatin1String("KDE")))) {
             if (const QString p = checkNativeOrFlatpak(QStringLiteral("krdc"), QStringLiteral("org.kde.krdc")); !p.isEmpty())
                 return p;
-        } else if (def.contains(QLatin1String("connections")) || (def.isEmpty() && desktop.contains(QLatin1String("GNOME")))) {
+        } else if (defLower.contains(QLatin1String("connections")) || (def.isEmpty() && desktop.contains(QLatin1String("GNOME")))) {
             if (const QString p = checkNativeOrFlatpak(QStringLiteral("gnome-connections"), QStringLiteral("org.gnome.Connections")); !p.isEmpty())
                 return p;
-        } else if (def.contains(QLatin1String("remmina"))) {
+        } else if (defLower.contains(QLatin1String("remmina"))) {
             if (const QString p = checkNativeOrFlatpak(QStringLiteral("remmina"), QStringLiteral("org.remmina.Remmina")); !p.isEmpty())
                 return p;
+        }
+        if (!def.isEmpty() && !defLower.contains(QLatin1String("openipscanner"))) {
+            const QStringList cmd = resolveDesktopFileCommand(def);
+            return cmd.isEmpty() ? def : cmd.first();
         }
         if (const QString p = findFirstLinuxBinary({
                 QStringLiteral("remmina"), QStringLiteral("krdc"), QStringLiteral("gnome-connections"),
@@ -1123,12 +1704,17 @@ QString Launcher::resolveAutoClientDescription(RemoteProtocol protocol)
     }
     case RemoteProtocol::Ssh: {
         const QString def = xdgDefaultDesktopId(QStringLiteral("x-scheme-handler/ssh"));
-        if (def.contains(QLatin1String("remmina"))) {
+        const QString defLower = def.toLower();
+        if (defLower.contains(QLatin1String("remmina"))) {
             if (const QString p = checkNativeOrFlatpak(QStringLiteral("remmina"), QStringLiteral("org.remmina.Remmina")); !p.isEmpty())
                 return p;
-        } else if (def.contains(QLatin1String("putty"))) {
+        } else if (defLower.contains(QLatin1String("putty"))) {
             if (const QString p = findHostExecutable(QStringLiteral("putty")); !p.isEmpty())
                 return p;
+        }
+        if (!def.isEmpty() && !defLower.contains(QLatin1String("openipscanner"))) {
+            const QStringList cmd = resolveDesktopFileCommand(def);
+            return cmd.isEmpty() ? def : cmd.first();
         }
         if (const QString p = findFirstLinuxBinary({QStringLiteral("ssh"), QStringLiteral("putty"), QStringLiteral("remmina")}); !p.isEmpty())
             return p;
@@ -1138,12 +1724,17 @@ QString Launcher::resolveAutoClientDescription(RemoteProtocol protocol)
     }
     case RemoteProtocol::Telnet: {
         const QString def = xdgDefaultDesktopId(QStringLiteral("x-scheme-handler/telnet"));
-        if (def.contains(QLatin1String("putty"))) {
+        const QString defLower = def.toLower();
+        if (defLower.contains(QLatin1String("putty"))) {
             if (const QString p = findHostExecutable(QStringLiteral("putty")); !p.isEmpty())
                 return p;
-        } else if (def.contains(QLatin1String("remmina"))) {
+        } else if (defLower.contains(QLatin1String("remmina"))) {
             if (const QString p = checkNativeOrFlatpak(QStringLiteral("remmina"), QStringLiteral("org.remmina.Remmina")); !p.isEmpty())
                 return p;
+        }
+        if (!def.isEmpty() && !defLower.contains(QLatin1String("openipscanner"))) {
+            const QStringList cmd = resolveDesktopFileCommand(def);
+            return cmd.isEmpty() ? def : cmd.first();
         }
         if (const QString p = findLinuxTelnetExecutable(); !p.isEmpty())
             return p;
@@ -1152,21 +1743,48 @@ QString Launcher::resolveAutoClientDescription(RemoteProtocol protocol)
         return QString();
     }
     case RemoteProtocol::Vnc: {
-        const QString def = xdgDefaultDesktopId(QStringLiteral("x-scheme-handler/vnc"));
-        if (def.contains(QLatin1String("krdc")) || (def.isEmpty() && desktop.contains(QLatin1String("KDE")))) {
+        QString def = xdgDefaultDesktopId(QStringLiteral("x-scheme-handler/vnc"));
+        if (def.isEmpty())
+            def = xdgDefaultDesktopId(QStringLiteral("application/x-vnc"));
+        const QString defLower = def.toLower();
+        if (defLower.contains(QLatin1String("krdc")) || (def.isEmpty() && desktop.contains(QLatin1String("KDE")))) {
             if (const QString p = checkNativeOrFlatpak(QStringLiteral("krdc"), QStringLiteral("org.kde.krdc")); !p.isEmpty())
                 return p;
-        } else if (def.contains(QLatin1String("connections")) || (def.isEmpty() && desktop.contains(QLatin1String("GNOME")))) {
+        } else if (defLower.contains(QLatin1String("connections")) || (def.isEmpty() && desktop.contains(QLatin1String("GNOME")))) {
             if (const QString p = checkNativeOrFlatpak(QStringLiteral("gnome-connections"), QStringLiteral("org.gnome.Connections")); !p.isEmpty())
                 return p;
-        } else if (def.contains(QLatin1String("remmina"))) {
+        } else if (defLower.contains(QLatin1String("remmina"))) {
             if (const QString p = checkNativeOrFlatpak(QStringLiteral("remmina"), QStringLiteral("org.remmina.Remmina")); !p.isEmpty())
                 return p;
+        } else if (defLower.contains(QLatin1String("tigervnc"))) {
+            if (const QString p = findFirstLinuxBinary({QStringLiteral("xtigervncviewer"), QStringLiteral("tigervncviewer"), QStringLiteral("vncviewer")}); !p.isEmpty())
+                return p;
+            if (flatpaks.contains(QStringLiteral("org.tigervnc.vncviewer")))
+                return QStringLiteral("Flatpak: org.tigervnc.vncviewer");
+        } else if (defLower.contains(QLatin1String("realvnc"))) {
+            if (const QString p = findFirstLinuxBinary({QStringLiteral("realvnc-vncviewer"), QStringLiteral("vncviewer")}); !p.isEmpty())
+                return p;
+            if (flatpaks.contains(QStringLiteral("com.realvnc.VNCViewer")))
+                return QStringLiteral("Flatpak: com.realvnc.VNCViewer");
+        } else if (defLower.contains(QLatin1String("tightvnc"))) {
+            if (const QString p = findFirstLinuxBinary({QStringLiteral("xtightvncviewer"), QStringLiteral("tightvncviewer")}); !p.isEmpty())
+                return p;
+        } else if (defLower.contains(QLatin1String("vinagre"))) {
+            if (const QString p = findHostExecutable(QStringLiteral("vinagre")); !p.isEmpty())
+                return p;
+        } else if (defLower.contains(QLatin1String("gvncviewer"))) {
+            if (const QString p = findHostExecutable(QStringLiteral("gvncviewer")); !p.isEmpty())
+                return p;
+        }
+        if (!def.isEmpty() && !defLower.contains(QLatin1String("openipscanner"))) {
+            const QStringList cmd = resolveDesktopFileCommand(def);
+            return cmd.isEmpty() ? def : cmd.first();
         }
         if (const QString p = findFirstLinuxBinary({
-                QStringLiteral("vncviewer"), QStringLiteral("xtigervncviewer"), QStringLiteral("tightvncviewer"),
+                QStringLiteral("vncviewer"), QStringLiteral("xtigervncviewer"), QStringLiteral("tigervncviewer"),
+                QStringLiteral("realvnc-vncviewer"), QStringLiteral("xtightvncviewer"), QStringLiteral("tightvncviewer"),
                 QStringLiteral("remmina"), QStringLiteral("krdc"), QStringLiteral("gnome-connections"),
-                QStringLiteral("gvncviewer"), QStringLiteral("vinagre")});
+                QStringLiteral("gvncviewer"), QStringLiteral("vinagre"), QStringLiteral("ssvncviewer")});
             !p.isEmpty()) {
             return p;
         }
@@ -1198,7 +1816,7 @@ bool Launcher::exploreShares(quint32 ip, const QString &shareName)
     url.setScheme(QStringLiteral("smb"));
     url.setHost(ipStr);
     url.setPath(safeShare.isEmpty() ? QStringLiteral("/") : QStringLiteral("/") + safeShare);
-    return QDesktopServices::openUrl(url);
+    return openHostUrl(url);
 #endif
 }
 
@@ -1207,7 +1825,11 @@ bool Launcher::openHttp(quint32 ip, quint16 port)
     const QString url = (port == 80)
         ? QStringLiteral("http://%1/").arg(ipToString(ip))
         : QStringLiteral("http://%1:%2/").arg(ipToString(ip)).arg(port);
+#ifdef Q_OS_WIN
     return QDesktopServices::openUrl(QUrl(url));
+#else
+    return openHostUrl(QUrl(url));
+#endif
 }
 
 bool Launcher::openHttps(quint32 ip, quint16 port)
@@ -1215,7 +1837,11 @@ bool Launcher::openHttps(quint32 ip, quint16 port)
     const QString url = (port == 443)
         ? QStringLiteral("https://%1/").arg(ipToString(ip))
         : QStringLiteral("https://%1:%2/").arg(ipToString(ip)).arg(port);
+#ifdef Q_OS_WIN
     return QDesktopServices::openUrl(QUrl(url));
+#else
+    return openHostUrl(QUrl(url));
+#endif
 }
 
 bool Launcher::openFtp(quint32 ip, quint16 port)
@@ -1223,7 +1849,11 @@ bool Launcher::openFtp(quint32 ip, quint16 port)
     const QString url = (port == 21)
         ? QStringLiteral("ftp://%1/").arg(ipToString(ip))
         : QStringLiteral("ftp://%1:%2/").arg(ipToString(ip)).arg(port);
+#ifdef Q_OS_WIN
     return QDesktopServices::openUrl(QUrl(url));
+#else
+    return openHostUrl(QUrl(url));
+#endif
 }
 
 bool Launcher::launchRdp(quint32 ip, quint16 port)
@@ -1316,22 +1946,27 @@ bool Launcher::launchRdp(quint32 ip, quint16 port)
     }
 
     const QString defaultHandler = xdgDefaultDesktopId(QStringLiteral("x-scheme-handler/rdp"));
+    const QString defaultLower = defaultHandler.toLower();
     const QString desktop = qEnvironmentVariable("XDG_CURRENT_DESKTOP").toUpper();
 
     // 1. Honour explicit XDG default handler or desktop-environment native client first
-    if (defaultHandler.contains(QLatin1String("krdc"))
+    if (defaultLower.contains(QLatin1String("krdc"))
         || (defaultHandler.isEmpty() && desktop.contains(QLatin1String("KDE")))) {
         if (tryStartInstalled(QStringLiteral("krdc"), {rdpUri})
             || tryStartFlatpak(QStringLiteral("org.kde.krdc"), {rdpUri}))
             return true;
-    } else if (defaultHandler.contains(QLatin1String("connections"))
+    } else if (defaultLower.contains(QLatin1String("connections"))
                || (defaultHandler.isEmpty() && desktop.contains(QLatin1String("GNOME")))) {
         if (tryStartInstalled(QStringLiteral("gnome-connections"), {rdpUri})
             || tryStartFlatpak(QStringLiteral("org.gnome.Connections"), {rdpUri}))
             return true;
-    } else if (defaultHandler.contains(QLatin1String("remmina"))) {
+    } else if (defaultLower.contains(QLatin1String("remmina"))) {
         if (tryStartInstalled(QStringLiteral("remmina"), {QStringLiteral("-c"), rdpUri})
             || tryStartFlatpak(QStringLiteral("org.remmina.Remmina"), {QStringLiteral("-c"), rdpUri}))
+            return true;
+    }
+    if (!defaultHandler.isEmpty() && !defaultLower.contains(QLatin1String("openipscanner"))) {
+        if (tryLaunchDesktopHandler(RemoteProtocol::Rdp, defaultHandler, ip, port, rdpUri))
             return true;
     }
 
@@ -1438,30 +2073,7 @@ static bool runInTerminal(const QString &title, const QString &cmd, const QStrin
     };
     fullArgs.append(args);
 
-    // 1. The terminal configured in the desktop environment (KDE, xdg-terminal-exec, GNOME/Cinnamon/MATE)
-    for (const QStringList &term : preferredTerminals()) {
-        if (startTerminal(term, fullArgs))
-            return true;
-    }
-
-    // 2. Fallback: first well-known terminal emulator found on the system
-    const QStringList fallbacks = {
-        QStringLiteral("x-terminal-emulator"),
-        QStringLiteral("konsole"),
-        QStringLiteral("gnome-terminal"),
-        QStringLiteral("kgx"),
-        QStringLiteral("ptyxis"),
-        QStringLiteral("xfce4-terminal"),
-        QStringLiteral("mate-terminal"),
-        QStringLiteral("alacritty"),
-        QStringLiteral("kitty"),
-        QStringLiteral("xterm")
-    };
-    for (const QString &term : fallbacks) {
-        if (startTerminal({term}, fullArgs))
-            return true;
-    }
-    return false;
+    return launchCommandInLinuxTerminal(fullArgs);
 #endif
 }
 
@@ -1574,13 +2186,18 @@ bool Launcher::launchSsh(quint32 ip, quint16 port, const QString &user)
     }
 
     const QString defaultHandler = xdgDefaultDesktopId(QStringLiteral("x-scheme-handler/ssh"));
+    const QString defaultLower = defaultHandler.toLower();
 
-    if (defaultHandler.contains(QLatin1String("remmina"))) {
+    if (defaultLower.contains(QLatin1String("remmina"))) {
         if (tryStartInstalled(QStringLiteral("remmina"), {QStringLiteral("-c"), sshUri})
             || tryStartFlatpak(QStringLiteral("org.remmina.Remmina"), {QStringLiteral("-c"), sshUri}))
             return true;
-    } else if (defaultHandler.contains(QLatin1String("putty"))) {
+    } else if (defaultLower.contains(QLatin1String("putty"))) {
         if (tryStartInstalled(QStringLiteral("putty"), {QStringLiteral("-ssh"), QStringLiteral("-P"), QString::number(port), target}))
+            return true;
+    }
+    if (!defaultHandler.isEmpty() && !defaultLower.contains(QLatin1String("openipscanner"))) {
+        if (tryLaunchDesktopHandler(RemoteProtocol::Ssh, defaultHandler, ip, port, sshUri, user))
             return true;
     }
 
@@ -1738,16 +2355,21 @@ bool Launcher::launchTelnet(quint32 ip, quint16 port)
     }
 
     const QString defaultHandler = xdgDefaultDesktopId(QStringLiteral("x-scheme-handler/telnet"));
+    const QString defaultLower = defaultHandler.toLower();
     const QString telnetUri = (port == 23)
         ? QStringLiteral("telnet://%1").arg(ipStr)
         : QStringLiteral("telnet://%1:%2").arg(ipStr, portStr);
 
-    if (defaultHandler.contains(QLatin1String("putty"))) {
+    if (defaultLower.contains(QLatin1String("putty"))) {
         if (tryStartInstalled(QStringLiteral("putty"), {QStringLiteral("-telnet"), QStringLiteral("-P"), portStr, ipStr}))
             return true;
-    } else if (defaultHandler.contains(QLatin1String("remmina"))) {
+    } else if (defaultLower.contains(QLatin1String("remmina"))) {
         if (tryStartInstalled(QStringLiteral("remmina"), {QStringLiteral("-c"), telnetUri})
             || tryStartFlatpak(QStringLiteral("org.remmina.Remmina"), {QStringLiteral("-c"), telnetUri}))
+            return true;
+    }
+    if (!defaultHandler.isEmpty() && !defaultLower.contains(QLatin1String("openipscanner"))) {
+        if (tryLaunchDesktopHandler(RemoteProtocol::Telnet, defaultHandler, ip, port, telnetUri))
             return true;
     }
 
@@ -1840,14 +2462,16 @@ bool Launcher::launchVnc(quint32 ip, quint16 port)
 
     if (choice.clientId == QLatin1String("tigervnc")) {
         return tryStartInstalled(QStringLiteral("xtigervncviewer"), {ipDoubleColonPort})
+            || tryStartInstalled(QStringLiteral("tigervncviewer"), {ipDoubleColonPort})
             || tryStartInstalled(QStringLiteral("vncviewer"), {ipDoubleColonPort})
             || tryStartFlatpak(QStringLiteral("org.tigervnc.vncviewer"), {ipDoubleColonPort});
     }
     if (choice.clientId == QLatin1String("tightvnc")) {
-        return tryStartInstalled(QStringLiteral("tightvncviewer"), {ipDoubleColonPort});
+        return tryStartInstalled(QStringLiteral("xtightvncviewer"), {ipDoubleColonPort})
+            || tryStartInstalled(QStringLiteral("tightvncviewer"), {ipDoubleColonPort});
     }
     if (choice.clientId == QLatin1String("realvnc")) {
-        const QString bin = findFirstLinuxBinary({QStringLiteral("vncviewer")});
+        const QString bin = findFirstLinuxBinary({QStringLiteral("realvnc-vncviewer"), QStringLiteral("vncviewer")});
         if (!bin.isEmpty() && bin.toLower().contains(QLatin1String("realvnc")))
             return startHostProcessDetached(bin, {ipDoubleColonPort});
         return tryStartFlatpak(QStringLiteral("com.realvnc.VNCViewer"), {ipDoubleColonPort});
@@ -1871,23 +2495,51 @@ bool Launcher::launchVnc(quint32 ip, quint16 port)
         return tryStartInstalled(QStringLiteral("vinagre"), {vncUri});
     }
 
-    const QString defaultHandler = xdgDefaultDesktopId(QStringLiteral("x-scheme-handler/vnc"));
+    QString defaultHandler = xdgDefaultDesktopId(QStringLiteral("x-scheme-handler/vnc"));
+    if (defaultHandler.isEmpty())
+        defaultHandler = xdgDefaultDesktopId(QStringLiteral("application/x-vnc"));
+    const QString defaultLower = defaultHandler.toLower();
     const QString desktop = qEnvironmentVariable("XDG_CURRENT_DESKTOP").toUpper();
 
     // 1. Honour explicit XDG default handler or desktop-environment native client first
-    if (defaultHandler.contains(QLatin1String("krdc"))
+    if (defaultLower.contains(QLatin1String("krdc"))
         || (defaultHandler.isEmpty() && desktop.contains(QLatin1String("KDE")))) {
         if (tryStartInstalled(QStringLiteral("krdc"), {vncUri})
             || tryStartFlatpak(QStringLiteral("org.kde.krdc"), {vncUri}))
             return true;
-    } else if (defaultHandler.contains(QLatin1String("connections"))
+    } else if (defaultLower.contains(QLatin1String("connections"))
                || (defaultHandler.isEmpty() && desktop.contains(QLatin1String("GNOME")))) {
         if (tryStartInstalled(QStringLiteral("gnome-connections"), {vncUri})
             || tryStartFlatpak(QStringLiteral("org.gnome.Connections"), {vncUri}))
             return true;
-    } else if (defaultHandler.contains(QLatin1String("remmina"))) {
+    } else if (defaultLower.contains(QLatin1String("remmina"))) {
         if (tryStartInstalled(QStringLiteral("remmina"), {QStringLiteral("-c"), vncUri})
             || tryStartFlatpak(QStringLiteral("org.remmina.Remmina"), {QStringLiteral("-c"), vncUri}))
+            return true;
+    } else if (defaultLower.contains(QLatin1String("tigervnc"))) {
+        if (tryStartInstalled(QStringLiteral("xtigervncviewer"), {ipDoubleColonPort})
+            || tryStartInstalled(QStringLiteral("tigervncviewer"), {ipDoubleColonPort})
+            || tryStartInstalled(QStringLiteral("vncviewer"), {ipDoubleColonPort})
+            || tryStartFlatpak(QStringLiteral("org.tigervnc.vncviewer"), {ipDoubleColonPort}))
+            return true;
+    } else if (defaultLower.contains(QLatin1String("realvnc"))) {
+        if (tryStartInstalled(QStringLiteral("realvnc-vncviewer"), {ipDoubleColonPort})
+            || tryStartInstalled(QStringLiteral("vncviewer"), {ipDoubleColonPort})
+            || tryStartFlatpak(QStringLiteral("com.realvnc.VNCViewer"), {ipDoubleColonPort}))
+            return true;
+    } else if (defaultLower.contains(QLatin1String("tightvnc"))) {
+        if (tryStartInstalled(QStringLiteral("xtightvncviewer"), {ipDoubleColonPort})
+            || tryStartInstalled(QStringLiteral("tightvncviewer"), {ipDoubleColonPort}))
+            return true;
+    } else if (defaultLower.contains(QLatin1String("vinagre"))) {
+        if (tryStartInstalled(QStringLiteral("vinagre"), {vncUri}))
+            return true;
+    } else if (defaultLower.contains(QLatin1String("gvncviewer"))) {
+        if (tryStartInstalled(QStringLiteral("gvncviewer"), {ipColonPort}))
+            return true;
+    }
+    if (!defaultHandler.isEmpty() && !defaultLower.contains(QLatin1String("openipscanner"))) {
+        if (tryLaunchDesktopHandler(RemoteProtocol::Vnc, defaultHandler, ip, port, vncUri))
             return true;
     }
 
@@ -1895,6 +2547,12 @@ bool Launcher::launchVnc(quint32 ip, quint16 port)
     if (tryStartInstalled(QStringLiteral("vncviewer"), {ipDoubleColonPort}))
         return true;
     if (tryStartInstalled(QStringLiteral("xtigervncviewer"), {ipDoubleColonPort}))
+        return true;
+    if (tryStartInstalled(QStringLiteral("tigervncviewer"), {ipDoubleColonPort}))
+        return true;
+    if (tryStartInstalled(QStringLiteral("realvnc-vncviewer"), {ipDoubleColonPort}))
+        return true;
+    if (tryStartInstalled(QStringLiteral("xtightvncviewer"), {ipDoubleColonPort}))
         return true;
     if (tryStartInstalled(QStringLiteral("tightvncviewer"), {ipDoubleColonPort}))
         return true;
@@ -1907,6 +2565,8 @@ bool Launcher::launchVnc(quint32 ip, quint16 port)
     if (tryStartInstalled(QStringLiteral("gvncviewer"), {ipColonPort}))
         return true;
     if (tryStartInstalled(QStringLiteral("vinagre"), {vncUri}))
+        return true;
+    if (tryStartInstalled(QStringLiteral("ssvncviewer"), {ipDoubleColonPort}))
         return true;
 
     // 3. Flatpak fallbacks
@@ -2164,27 +2824,7 @@ bool Launcher::launchPingLogTerminal(quint32 ip, const QString &hostName)
     QFile::setPermissions(scriptPath, QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ExeOwner);
 
     const QStringList cmd = {QStringLiteral("sh"), scriptPath};
-    for (const QStringList &term : preferredTerminals()) {
-        if (startTerminal(term, cmd))
-            return true;
-    }
-    const QStringList fallbacks = {
-        QStringLiteral("x-terminal-emulator"),
-        QStringLiteral("konsole"),
-        QStringLiteral("gnome-terminal"),
-        QStringLiteral("kgx"),
-        QStringLiteral("ptyxis"),
-        QStringLiteral("xfce4-terminal"),
-        QStringLiteral("mate-terminal"),
-        QStringLiteral("alacritty"),
-        QStringLiteral("kitty"),
-        QStringLiteral("xterm")
-    };
-    for (const QString &term : fallbacks) {
-        if (startTerminal({term}, cmd))
-            return true;
-    }
-    return false;
+    return launchCommandInLinuxTerminal(cmd);
 #endif
 }
 

@@ -1,6 +1,6 @@
 # OpenIPScanner
 
-**Version:** 0.8 Beta
+**Version:** 0.8.3
 
 Fast, multi-threaded IPv4 network scanner for Windows and Linux built with C++17 and Qt.
 

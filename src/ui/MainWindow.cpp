@@ -16,9 +16,11 @@
 #include <QApplication>
 #include <QClipboard>
 #include <QFileDialog>
+#include <QFrame>
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QInputDialog>
+#include <QLayout>
 #include <QMenu>
 #include <QMenuBar>
 #include <QMessageBox>
@@ -37,6 +39,7 @@ namespace {
 void configureHostTree(QTreeView *tree, HostFilterProxy *proxy)
 {
     tree->setModel(proxy);
+    tree->setFrameShape(QFrame::NoFrame);
     tree->setAlternatingRowColors(true);
     tree->setSortingEnabled(true);
     tree->setAllColumnsShowFocus(true);
@@ -98,7 +101,7 @@ MainWindow::MainWindow(QWidget *parent)
     : QMainWindow(parent)
 {
     setWindowTitle(tr("OpenIPScanner"));
-    setWindowIcon(AppIcons::appIcon());
+    setWindowIcon(AppIcons::appWindowIcon());
     setMinimumSize(420, 320);
     resize(1080, 680);
 
@@ -161,6 +164,10 @@ MainWindow::~MainWindow()
 void MainWindow::setupUi()
 {
     m_tabs = new QTabWidget(this);
+    m_tabs->setDocumentMode(true);
+#ifndef Q_OS_WIN
+    m_tabs->setContentsMargins(0, 2, 0, 0);
+#endif
     setCentralWidget(m_tabs);
 
     // Persistent scan control actions owned by MainWindow (shared by menu bar and toolbar)
@@ -270,6 +277,9 @@ void MainWindow::setupMenuBar()
 {
     // Explicitly enable native/global menu bar export (e.g. KDE Plasma Global Menu / Freedesktop DBusMenu)
     menuBar()->setNativeMenuBar(true);
+#ifndef Q_OS_WIN
+    menuBar()->setContentsMargins(4, 2, 4, 2);
+#endif
 
     if (!m_fileMenu) {
         // --- File Menu ---
@@ -338,6 +348,11 @@ void MainWindow::setupToolBar()
     m_toolBar->setMovable(false);
     m_toolBar->setFloatable(false);
     m_toolBar->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+#ifndef Q_OS_WIN
+    m_toolBar->setContentsMargins(6, 4, 6, 4);
+    if (QLayout *lay = m_toolBar->layout())
+        lay->setSpacing(6);
+#endif
 
     // Scan / Stop toggle + Pause + Continuous toggle
     m_toolBar->addAction(m_scanAction);
@@ -740,6 +755,9 @@ void MainWindow::populateOverflowMenu()
 
 void MainWindow::setupStatusBar()
 {
+#ifndef Q_OS_WIN
+    statusBar()->setContentsMargins(8, 3, 8, 3);
+#endif
     m_statusLabel = new QLabel(tr("Ready"), this);
     statusBar()->addWidget(m_statusLabel, 1);
 

@@ -5,10 +5,10 @@ on:
   workflow_dispatch:
     inputs:
       version_tag:
-        description: 'Optional: Release-Tag erstellen (z. B. v0.8-beta, leer lassen für reinen Test-Build)'
+        description: 'Optional: Release-Tag erstellen (z. B. v0.8.3, leer lassen für reinen Test-Build)'
         required: false
         default: ''
-  # 2. Baut automatisch, wenn du einen Git-Tag wie v0.8-beta pushst
+  # 2. Baut automatisch, wenn du einen Git-Tag wie v0.8.3 pushst
   push:
     tags:
       - 'v*'
@@ -110,18 +110,18 @@ jobs:
       - name: Abhängigkeiten installieren
         run: |
           sudo apt-get update
-          sudo apt-get install -y build-essential cmake ninja-build libgl1-mesa-dev fuse libfuse2 patchelf flatpak
+          sudo apt-get install -y build-essential cmake ninja-build libgl1-mesa-dev fuse libfuse2 patchelf
 
       - name: Qt installieren
         uses: Jurplel/install-qt-action@v4
         with:
-          version: '6.8.0' # <-- Hier deine exakte Qt-Version eintragen
+          version: '6.9.3' # <-- Hier deine exakte Qt-Version eintragen
           cache: true
 
       - name: Linux-Build / AppImage ausführen
         run: |
           chmod +x packaging/linux/build-appimage.sh packaging/linux/build-flatpak.sh
-          cmake -B build -DCMAKE_BUILD_TYPE=Release -GNinja
+          cmake -B build -DCMAKE_BUILD_TYPE=Release -GNinja -DBUILD_STANDALONE_FLATPAK=OFF
           cmake --build build --config Release
 
       - name: Unit-Tests ausführen (CTest)
@@ -133,22 +133,57 @@ jobs:
           cp -f release/openipscanner LICENSE THIRD_PARTY_NOTICES.md dist-linux/
           tar -czf release/OpenIPScanner-Linux-Binary.tar.gz -C dist-linux .
 
-      - name: Linux-Pakete (Binary-Archiv, AppImage & Flatpak) als Artifact hochladen
+      - name: Linux-Pakete (Binary-Archiv & AppImage) als Artifact hochladen
         uses: actions/upload-artifact@v7
         with:
           name: Linux-Binaries
           path: |
             release/OpenIPScanner-Linux-Binary.tar.gz
             release/*.AppImage
+            LICENSE
+            THIRD_PARTY_NOTICES.md
+
+  # ==========================================
+  # JOB 3: FLATPAK (KDE Platform 6.10 / Breeze)
+  # ==========================================
+  build-flatpak:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Code auschecken
+        uses: actions/checkout@v5
+
+      - name: Abhängigkeiten installieren
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y flatpak flatpak-builder
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+
+      - name: Flatpak-Paket bauen (KDE Platform 6.10 / Breeze)
+        run: |
+          flatpak remote-add --if-not-exists --user flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+          flatpak install --user -y --noninteractive flathub org.kde.Platform//6.10 org.kde.Sdk//6.10
+          mkdir -p release
+          flatpak-builder --user --force-clean --disable-rofiles-fuse \
+            --repo=/tmp/ois-flatpak-repo /tmp/ois-flatpak-build \
+            packaging/linux/org.openipscanner.OpenIPScanner.yml
+          flatpak build-bundle --runtime-repo=https://flathub.org/repo/flathub.flatpakrepo \
+            /tmp/ois-flatpak-repo release/OpenIPScanner-x86_64.flatpak \
+            org.openipscanner.OpenIPScanner
+
+      - name: Flatpak-Paket als Artifact hochladen
+        uses: actions/upload-artifact@v7
+        with:
+          name: Flatpak-Binaries
+          path: |
             release/*.flatpak
             LICENSE
             THIRD_PARTY_NOTICES.md
 
   # ==========================================
-  # JOB 3: GITHUB RELEASE ERSTELLEN
+  # JOB 4: GITHUB RELEASE ERSTELLEN
   # ==========================================
   release:
-    needs: [build-windows, build-linux]
+    needs: [build-windows, build-linux, build-flatpak]
     if: github.ref_type == 'tag' || inputs.version_tag != ''
     runs-on: ubuntu-latest
     permissions:

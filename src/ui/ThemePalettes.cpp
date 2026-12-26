@@ -192,6 +192,9 @@ QPalette ThemeManager::createKdeDarkPalette()
     p.setColor(QPalette::ButtonText, text);
     p.setColor(QPalette::Highlight, highlight);
     p.setColor(QPalette::HighlightedText, Qt::white);
+#if QT_VERSION >= QT_VERSION_CHECK(6, 6, 0)
+    p.setColor(QPalette::Accent, highlight);
+#endif
     p.setColor(QPalette::Link, QColor(29, 153, 243));
     p.setColor(QPalette::Disabled, QPalette::WindowText, disabledText);
     p.setColor(QPalette::Disabled, QPalette::Text, disabledText);
@@ -222,6 +225,9 @@ QPalette ThemeManager::createKdeLightPalette()
     p.setColor(QPalette::ButtonText, text);
     p.setColor(QPalette::Highlight, highlight);
     p.setColor(QPalette::HighlightedText, Qt::white);
+#if QT_VERSION >= QT_VERSION_CHECK(6, 6, 0)
+    p.setColor(QPalette::Accent, highlight);
+#endif
     p.setColor(QPalette::Link, QColor(41, 128, 185));
     p.setColor(QPalette::Disabled, QPalette::WindowText, disabledText);
     p.setColor(QPalette::Disabled, QPalette::Text, disabledText);

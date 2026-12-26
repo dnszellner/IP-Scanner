@@ -33,6 +33,21 @@
   </provides>
   <content_rating type="oars-1.1" />
   <releases>
+    <release version="0.8.3" date="2026-12-26">
+      <description>
+        <p>OpenIPScanner 0.8.3: polished Linux and Windows UI spacing, removed stacked dividers and permanent Linux mnemonic underlines, and fixed CI Flatpak builds by moving them to ubuntu-24.04.</p>
+      </description>
+    </release>
+    <release version="0.8.2" date="2026-12-26">
+      <description>
+        <p>OpenIPScanner 0.8.2: fixed Linux native Qt theming (preserving system styles such as KDE Breeze), switched Flatpak CI builds to org.kde.Platform 6.9, and fixed the Wayland fallback app icon across AppImage, standalone Linux binary, and Flatpak builds.</p>
+      </description>
+    </release>
+    <release version="0.8.1" date="2026-12-26">
+      <description>
+        <p>OpenIPScanner 0.8.1: fixed Linux default terminal, VNC, and remote client launching across native, AppImage, Flatpak, and Snap installations, plus Windows installer encoding and license page fixes.</p>
+      </description>
+    </release>
     <release version="0.8-beta" type="development" date="2026-12-17">
       <description>
         <p>OpenIPScanner 0.8 Beta: added native Windows installer (NSIS) and updated documentation.</p>

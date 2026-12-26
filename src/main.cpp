@@ -14,6 +14,7 @@
 #include <QComboBox>
 #include <QPixmap>
 #include <QScrollArea>
+#include <QTabWidget>
 #include <QTimer>
 #endif
 
@@ -40,8 +41,15 @@ int main(int argc, char *argv[])
     app.setOrganizationDomain(QStringLiteral("openipscanner.org"));
     app.setApplicationName(QStringLiteral("OpenIPScanner"));
     app.setApplicationVersion(QStringLiteral(APP_VERSION));
-    QGuiApplication::setDesktopFileName(QStringLiteral("org.openipscanner.OpenIPScanner"));
-    app.setWindowIcon(AppIcons::appIcon());
+    QString desktopFileName = QStringLiteral("org.openipscanner.OpenIPScanner");
+#if defined(Q_OS_LINUX) && !defined(Q_OS_ANDROID)
+    if (QGuiApplication::platformName() != QStringLiteral("offscreen")
+        && !qEnvironmentVariableIsSet("OPENIPSCANNER_NO_DESKTOP_INTEGRATION")) {
+        desktopFileName = AppIcons::ensureLinuxDesktopIconIntegration();
+    }
+#endif
+    QGuiApplication::setDesktopFileName(desktopFileName);
+    app.setWindowIcon(AppIcons::appWindowIcon());
 
     const QString genericDataDir = QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation);
     if (!genericDataDir.isEmpty()) {
@@ -70,7 +78,9 @@ int main(int argc, char *argv[])
                     dlg.show();
                     QApplication::processEvents();
                     if (grabPopup) {
-                        if (auto *tabPage = dlg.findChild<QScrollArea *>()) {
+                        auto *tw = dlg.findChild<QTabWidget *>();
+                        auto *tabPage = tw ? qobject_cast<QScrollArea *>(tw->currentWidget()) : dlg.findChild<QScrollArea *>();
+                        if (tabPage) {
                             if (auto *combo = tabPage->findChild<QComboBox *>()) {
                                 combo->showPopup();
                                 QApplication::processEvents();

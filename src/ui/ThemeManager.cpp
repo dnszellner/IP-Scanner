@@ -96,7 +96,13 @@ void ThemeManager::initialize()
         m_nativeStyleName = QStringLiteral("windowsvista");
     }
 #else
-    if (isKdePlasma() && availableStyles.contains(QStringLiteral("Breeze"), Qt::CaseInsensitive)) {
+    if (QApplication::style()) {
+        m_nativeStyleName = QApplication::style()->objectName();
+    }
+    const bool genericFallback = m_nativeStyleName.isEmpty()
+        || m_nativeStyleName.compare(QStringLiteral("Fusion"), Qt::CaseInsensitive) == 0
+        || m_nativeStyleName.compare(QStringLiteral("Windows"), Qt::CaseInsensitive) == 0;
+    if (genericFallback && availableStyles.contains(QStringLiteral("Breeze"), Qt::CaseInsensitive)) {
         m_nativeStyleName = QStringLiteral("Breeze");
     }
 #endif
@@ -318,6 +324,7 @@ void ThemeManager::applyCurrentTheme()
 
     const QStringList keys = QStyleFactory::keys();
 
+#ifdef Q_OS_WIN
     QString targetStyle;
     if (m_styleMode == StyleMode::Fusion) {
         if (keys.contains(QStringLiteral("Fusion"), Qt::CaseInsensitive)) {
@@ -343,7 +350,6 @@ void ThemeManager::applyCurrentTheme()
         qApp->setStyleSheet(expandStyleSheet(dark ? buildFusionDarkStyleSheet() : buildFusionLightStyleSheet(), dark));
     } else {
         // Native OS Style
-#ifdef Q_OS_WIN
         if (isWindows11OrNewer()) {
             QApplication::setPalette(dark ? createWin11DarkPalette() : createWin11LightPalette());
             qApp->setStyleSheet(expandStyleSheet(dark ? buildWin11DarkStyleSheet() : buildWin11LightStyleSheet(), dark));
@@ -351,23 +357,58 @@ void ThemeManager::applyCurrentTheme()
             QApplication::setPalette(dark ? createWin10DarkPalette() : createWin10LightPalette());
             qApp->setStyleSheet(expandStyleSheet(dark ? buildWin10DarkStyleSheet() : buildWin10LightStyleSheet(), dark));
         }
-#else
-        if (isKdePlasma()) {
-            if (m_themeMode == ThemeMode::System) {
-                QApplication::setPalette(QPalette());
-            } else if (dark) {
-                QApplication::setPalette(createKdeDarkPalette());
-            } else {
-                QApplication::setPalette(createKdeLightPalette());
-            }
-            qApp->setStyleSheet(buildKdeStyleSheet());
-        } else {
-            // General Linux / Unix fallback
-            QApplication::setPalette(dark ? createFusionDarkPalette() : createFusionLightPalette());
-            qApp->setStyleSheet(buildKdeStyleSheet());
-        }
-#endif
     }
+#else
+    if (m_styleMode == StyleMode::Fusion) {
+        const QString targetStyle = keys.contains(QStringLiteral("Fusion"), Qt::CaseInsensitive)
+            ? QStringLiteral("Fusion")
+            : m_nativeStyleName;
+        if (!targetStyle.isEmpty() && keys.contains(targetStyle, Qt::CaseInsensitive)) {
+            if (QStyle *style = QStyleFactory::create(targetStyle)) {
+                QApplication::setStyle(ThemeSupport::createProxyStyle(style));
+            }
+        }
+        applyApplicationFont();
+        QApplication::setPalette(dark ? createFusionDarkPalette() : createFusionLightPalette());
+        qApp->setStyleSheet(expandStyleSheet(dark ? buildFusionDarkStyleSheet() : buildFusionLightStyleSheet(), dark));
+        m_linuxStyleOverridden = true;
+        m_linuxPaletteOverridden = true;
+    } else {
+        // Native Linux Qt mode: preserve the active platform theme style and palette
+        // without injecting stylesheets; wrap in AltMnemonicProxyStyle for Alt-only
+        // shortcut underlines and native spacing/divider polish.
+        const QString currentStyleName = QApplication::style() ? QApplication::style()->objectName() : QString();
+        const bool alreadyProxied = ThemeSupport::isProxyStyle(QApplication::style());
+        const bool needStyleRestore = m_linuxStyleOverridden
+            || !alreadyProxied
+            || (!m_nativeStyleName.isEmpty() && currentStyleName.compare(m_nativeStyleName, Qt::CaseInsensitive) != 0);
+        if (needStyleRestore && !m_nativeStyleName.isEmpty() && keys.contains(m_nativeStyleName, Qt::CaseInsensitive)) {
+            if (QStyle *base = QStyleFactory::create(m_nativeStyleName)) {
+                QApplication::setStyle(ThemeSupport::createProxyStyle(base));
+            }
+        }
+        m_linuxStyleOverridden = false;
+
+        applyApplicationFont();
+
+        if (m_themeMode == ThemeMode::System) {
+            if (m_linuxPaletteOverridden) {
+                QApplication::setPalette(QPalette());
+                m_linuxPaletteOverridden = false;
+            }
+        } else {
+            const bool useKdePalette = isKdePlasma()
+                || m_nativeStyleName.compare(QStringLiteral("Breeze"), Qt::CaseInsensitive) == 0;
+            QApplication::setPalette(useKdePalette
+                                         ? (dark ? createKdeDarkPalette() : createKdeLightPalette())
+                                         : (dark ? createFusionDarkPalette() : createFusionLightPalette()));
+            m_linuxPaletteOverridden = true;
+        }
+        if (!qApp->styleSheet().isEmpty()) {
+            qApp->setStyleSheet(QString());
+        }
+    }
+#endif
 
     // Update all existing top-level windows and combo boxes
     const auto topLevels = QApplication::topLevelWidgets();

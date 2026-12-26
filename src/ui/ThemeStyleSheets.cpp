@@ -82,7 +82,7 @@ QString controlsCss(const ControlColors &c)
         QPushButton {
             background-color: @btn@; color: @text@;
             border: 1px solid @btnBorder@; border-radius: @r@px;
-            padding: 6px 16px; min-height: 20px;
+            padding: 5px 14px; min-height: 18px;
         }
         QPushButton:hover { background-color: @btnHover@; }
         QPushButton:pressed { background-color: @btnPressed@; }
@@ -92,7 +92,7 @@ QString controlsCss(const ControlColors &c)
         QLineEdit, QSpinBox, QDoubleSpinBox, QComboBox {
             background-color: @field@; color: @text@;
             border: 1px solid @fieldBorder@;
-            border-radius: @r@px; padding: 5px 10px; min-height: 20px;
+            border-radius: @r@px; padding: 4px 9px; min-height: 18px;
             selection-background-color: @accent@; selection-color: @accentText@;
         }
         QLineEdit:hover, QSpinBox:hover, QDoubleSpinBox:hover, QComboBox:hover {
@@ -106,7 +106,7 @@ QString controlsCss(const ControlColors &c)
         }
 
         QComboBox { padding-right: 28px; }
-        QComboBox:editable { padding: 4px 2px 4px 8px; }
+        QComboBox:editable { padding: 3px 2px 3px 8px; }
         QComboBox:editable QLineEdit, QComboBox:editable QLineEdit:hover, QComboBox:editable QLineEdit:focus {
             background-color: transparent;
             border: none;
@@ -134,7 +134,7 @@ QString controlsCss(const ControlColors &c)
             selection-background-color: @selection@; selection-color: @selectionText@;
         }
         QComboBox QAbstractItemView::item {
-            padding: 6px 10px; min-height: 22px; border-radius: @ir@px;
+            padding: 5px 9px; min-height: 20px; border-radius: @ir@px;
             background-color: transparent; color: @text@;
         }
         QComboBox QAbstractItemView::item:hover {
@@ -262,13 +262,13 @@ QString ThemeManager::buildWin11DarkStyleSheet()
         QMenuBar {
             background-color: transparent;
             color: #FFFFFF;
-            border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-            padding: 4px 6px;
+            border-bottom: none;
+            padding: 2px 6px;
         }
         QMenuBar::item {
             background: transparent;
             color: #FFFFFF;
-            padding: 6px 12px;
+            padding: 4px 10px;
             border-radius: 4px;
         }
         QMenuBar::item:selected {
@@ -279,12 +279,12 @@ QString ThemeManager::buildWin11DarkStyleSheet()
             color: #FFFFFF;
             border: 1px solid #383838;
             border-radius: 8px;
-            padding: 6px;
+            padding: 4px;
         }
         QMenu::item {
-            padding: 8px 30px 8px 26px;
+            padding: 6px 26px 6px 22px;
             border-radius: 4px;
-            margin: 2px 3px;
+            margin: 1px 2px;
         }
         QMenu::item:selected {
             background-color: #383838;
@@ -301,8 +301,8 @@ QString ThemeManager::buildWin11DarkStyleSheet()
         QToolBar {
             background-color: transparent;
             border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-            spacing: 6px;
-            padding: 4px 6px;
+            spacing: 5px;
+            padding: 3px 6px;
         }
         QToolBar::separator {
             width: 1px;
@@ -342,7 +342,7 @@ QString ThemeManager::buildWin11DarkStyleSheet()
             color: #9D9D9D;
             border: 1px solid transparent;
             border-bottom: none;
-            padding: 8px 18px;
+            padding: 6px 14px;
             margin-right: 4px;
             border-top-left-radius: 5px;
             border-top-right-radius: 5px;
@@ -372,8 +372,8 @@ QString ThemeManager::buildWin11DarkStyleSheet()
             outline: none;
         }
         QTreeView::item {
-            padding: 6px 8px;
-            min-height: 22px;
+            padding: 4px 8px;
+            min-height: 20px;
             border: none;
             border-radius: 0px;
         }
@@ -392,7 +392,7 @@ QString ThemeManager::buildWin11DarkStyleSheet()
         QHeaderView::section {
             background-color: #202020;
             color: #C8C8C8;
-            padding: 8px 12px;
+            padding: 5px 10px;
             border: none;
             border-right: 1px solid #2D2D2D;
             border-bottom: 1px solid #2D2D2D;
@@ -407,10 +407,10 @@ QString ThemeManager::buildWin11DarkStyleSheet()
             background-color: transparent;
             color: #A0A0A0;
             border-top: 1px solid rgba(255, 255, 255, 0.08);
-            padding: 4px 8px;
+            padding: 2px 8px;
         }
         QStatusBar QLabel {
-            padding: 2px 6px;
+            padding: 1px 6px;
         }
         QProgressBar {
             background-color: #282828;
@@ -443,13 +443,13 @@ QString ThemeManager::buildWin11LightStyleSheet()
         QMenuBar {
             background-color: transparent;
             color: #1B1B1B;
-            border-bottom: 1px solid rgba(0, 0, 0, 0.08);
-            padding: 4px 6px;
+            border-bottom: none;
+            padding: 2px 6px;
         }
         QMenuBar::item {
             background: transparent;
             color: #1B1B1B;
-            padding: 6px 12px;
+            padding: 4px 10px;
             border-radius: 4px;
         }
         QMenuBar::item:selected {
@@ -460,12 +460,12 @@ QString ThemeManager::buildWin11LightStyleSheet()
             color: #1B1B1B;
             border: 1px solid #E5E5E5;
             border-radius: 8px;
-            padding: 6px;
+            padding: 4px;
         }
         QMenu::item {
-            padding: 8px 30px 8px 26px;
+            padding: 6px 26px 6px 22px;
             border-radius: 4px;
-            margin: 2px 3px;
+            margin: 1px 2px;
         }
         QMenu::item:selected {
             background-color: #F0F0F0;
@@ -482,8 +482,8 @@ QString ThemeManager::buildWin11LightStyleSheet()
         QToolBar {
             background-color: transparent;
             border-bottom: 1px solid rgba(0, 0, 0, 0.08);
-            spacing: 6px;
-            padding: 4px 6px;
+            spacing: 5px;
+            padding: 3px 6px;
         }
         QToolBar::separator {
             width: 1px;
@@ -523,7 +523,7 @@ QString ThemeManager::buildWin11LightStyleSheet()
             color: #606060;
             border: 1px solid transparent;
             border-bottom: none;
-            padding: 8px 18px;
+            padding: 6px 14px;
             margin-right: 4px;
             border-top-left-radius: 5px;
             border-top-right-radius: 5px;
@@ -553,8 +553,8 @@ QString ThemeManager::buildWin11LightStyleSheet()
             outline: none;
         }
         QTreeView::item {
-            padding: 6px 8px;
-            min-height: 22px;
+            padding: 4px 8px;
+            min-height: 20px;
             border: none;
             border-radius: 0px;
         }
@@ -573,7 +573,7 @@ QString ThemeManager::buildWin11LightStyleSheet()
         QHeaderView::section {
             background-color: #F3F3F3;
             color: #404040;
-            padding: 8px 12px;
+            padding: 5px 10px;
             border: none;
             border-right: 1px solid #E5E5E5;
             border-bottom: 1px solid #E5E5E5;
@@ -587,10 +587,10 @@ QString ThemeManager::buildWin11LightStyleSheet()
             background-color: transparent;
             color: #505050;
             border-top: 1px solid rgba(0, 0, 0, 0.08);
-            padding: 4px 8px;
+            padding: 2px 8px;
         }
         QStatusBar QLabel {
-            padding: 2px 6px;
+            padding: 1px 6px;
         }
         QProgressBar {
             background-color: #EAEAEA;
@@ -616,25 +616,25 @@ QString ThemeManager::buildWin10DarkStyleSheet()
 {
     return QStringLiteral(R"(
         QMainWindow, QDialog { background-color: #191919; color: #FFFFFF; }
-        QMenuBar { background-color: #191919; color: #FFFFFF; border-bottom: 1px solid #2B2B2B; padding: 4px 6px; }
-        QMenuBar::item { padding: 5px 12px; }
+        QMenuBar { background-color: #191919; color: #FFFFFF; border-bottom: none; padding: 2px 6px; }
+        QMenuBar::item { padding: 4px 10px; }
         QMenuBar::item:selected { background-color: #333333; }
         QMenu { background-color: #1F1F1F; color: #FFFFFF; border: 1px solid #333333; padding: 5px; }
         QMenu::item { padding: 7px 26px 7px 22px; }
         QMenu::item:selected { background-color: #0078D7; }
         QMenu::item:disabled { color: #777777; background-color: transparent; }
-        QToolBar { background-color: #191919; border-bottom: 1px solid #2B2B2B; spacing: 5px; padding: 4px 6px; }
+        QToolBar { background-color: #191919; border-bottom: 1px solid #2B2B2B; spacing: 5px; padding: 3px 6px; }
         QToolButton { border: 1px solid transparent; border-radius: 2px; padding: 3px 7px; }
         QToolButton:checked { background-color: rgba(0, 120, 215, 0.28); border: 1px solid #0078D7; color: #FFFFFF; }
         QToolButton:checked:hover { background-color: rgba(0, 120, 215, 0.38); border: 1px solid #0078D7; }
         QTabWidget::pane { border: 1px solid #333333; background-color: #202020; }
-        QTabBar::tab { background-color: #252525; color: #A0A0A0; border: 1px solid #333333; padding: 7px 16px; margin-right: 2px; }
+        QTabBar::tab { background-color: #252525; color: #A0A0A0; border: 1px solid #333333; padding: 5px 14px; margin-right: 2px; }
         QTabBar::tab:selected { background-color: #202020; color: #FFFFFF; border-bottom: none; }
         QTreeView::item { padding: 4px 6px; }
-        QHeaderView::section { background-color: #202020; color: #FFFFFF; border: none; border-right: 1px solid #333333; border-bottom: 1px solid #333333; padding: 6px 10px; }
+        QHeaderView::section { background-color: #202020; color: #FFFFFF; border: none; border-right: 1px solid #333333; border-bottom: 1px solid #333333; padding: 5px 9px; }
         @CONTROLS_WIN10@
-        QStatusBar { padding: 4px 8px; }
-        QStatusBar QLabel { padding: 2px 6px; }
+        QStatusBar { padding: 2px 8px; }
+        QStatusBar QLabel { padding: 1px 6px; }
         QProgressBar { text-align: center; border-radius: 2px; }
         QToolTip { padding: 6px 10px; }
     )");
@@ -644,25 +644,25 @@ QString ThemeManager::buildWin10LightStyleSheet()
 {
     return QStringLiteral(R"(
         QMainWindow, QDialog { background-color: #F0F0F0; color: #000000; }
-        QMenuBar { background-color: #F0F0F0; color: #000000; border-bottom: 1px solid #D0D0D0; padding: 4px 6px; }
-        QMenuBar::item { padding: 5px 12px; }
+        QMenuBar { background-color: #F0F0F0; color: #000000; border-bottom: none; padding: 2px 6px; }
+        QMenuBar::item { padding: 4px 10px; }
         QMenuBar::item:selected { background-color: #E0E0E0; }
         QMenu { background-color: #FFFFFF; color: #000000; border: 1px solid #CCCCCC; padding: 5px; }
         QMenu::item { padding: 7px 26px 7px 22px; }
         QMenu::item:selected { background-color: #0078D7; color: #FFFFFF; }
         QMenu::item:disabled { color: #A0A0A0; background-color: transparent; }
-        QToolBar { background-color: #F0F0F0; border-bottom: 1px solid #D0D0D0; spacing: 5px; padding: 4px 6px; }
+        QToolBar { background-color: #F0F0F0; border-bottom: 1px solid #D0D0D0; spacing: 5px; padding: 3px 6px; }
         QToolButton { border: 1px solid transparent; border-radius: 2px; padding: 3px 7px; }
         QToolButton:checked { background-color: rgba(0, 120, 215, 0.16); border: 1px solid #0078D7; color: #000000; }
         QToolButton:checked:hover { background-color: rgba(0, 120, 215, 0.24); border: 1px solid #0078D7; }
         QTabWidget::pane { border: 1px solid #CCCCCC; background-color: #FFFFFF; }
-        QTabBar::tab { background-color: #E8E8E8; color: #505050; border: 1px solid #CCCCCC; padding: 7px 16px; margin-right: 2px; }
+        QTabBar::tab { background-color: #E8E8E8; color: #505050; border: 1px solid #CCCCCC; padding: 5px 14px; margin-right: 2px; }
         QTabBar::tab:selected { background-color: #FFFFFF; color: #000000; border-bottom: none; }
         QTreeView::item { padding: 4px 6px; }
-        QHeaderView::section { background-color: #F0F0F0; color: #202020; border: none; border-right: 1px solid #CCCCCC; border-bottom: 1px solid #CCCCCC; padding: 6px 10px; }
+        QHeaderView::section { background-color: #F0F0F0; color: #202020; border: none; border-right: 1px solid #CCCCCC; border-bottom: 1px solid #CCCCCC; padding: 5px 9px; }
         @CONTROLS_WIN10@
-        QStatusBar { padding: 4px 8px; }
-        QStatusBar QLabel { padding: 2px 6px; }
+        QStatusBar { padding: 2px 8px; }
+        QStatusBar QLabel { padding: 1px 6px; }
         QProgressBar { text-align: center; border-radius: 2px; }
         QToolTip { padding: 6px 10px; }
     )");
@@ -670,22 +670,11 @@ QString ThemeManager::buildWin10LightStyleSheet()
 
 QString ThemeManager::buildKdeStyleSheet()
 {
-    // On Linux / KDE Plasma, let Breeze style render native buttons, tabs, scrollbars,
-    // and menubars natively according to the user's active KDE Plasma theme & accent color,
-    // while providing comfortable, spacious padding.
-    return QStringLiteral(R"(
-        QMenuBar::item { padding: 5px 12px; }
-        QMenu::item { padding: 6px 24px 6px 20px; }
-        QToolBar { spacing: 5px; padding: 4px 6px; }
-        QToolButton { padding: 3px 7px; }
-        QTabBar::tab { padding: 6px 14px; }
-        QHeaderView::section { padding: 6px 10px; }
-        QTreeView::item { padding: 4px 6px; }
-        QStatusBar { padding: 4px 8px; }
-        QStatusBar QLabel { padding: 2px 6px; }
-        QProgressBar { text-align: center; border-radius: 3px; }
-        QToolTip { padding: 6px 10px; }
-    )");
+    // On Linux, any stylesheet rule targeting QMenuBar::item, QMenu::item, QTabBar::tab,
+    // QHeaderView::section, QTreeView::item, etc. forces Qt to replace the native style
+    // (Breeze, Klassy, Oxygen, Fusion, ...) with QStyleSheetStyle, breaking native menus,
+    // hover/selection highlights, rounded corners, and spacing.
+    return QString();
 }
 
 QString ThemeManager::buildFusionDarkStyleSheet()
@@ -804,9 +793,13 @@ QString ThemeManager::buildFusionDarkStyleSheet()
             alternate-background-color: #252526;
             color: #D8D8D8;
             border: 1px solid #333333;
+            show-decoration-selected: 1;
             selection-background-color: #0E639C;
             selection-color: #FFFFFF;
             outline: none;
+        }
+        QTreeView::branch:selected {
+            background-color: #0E639C;
         }
         QTreeView::item {
             padding: 4px 6px;
@@ -987,9 +980,13 @@ QString ThemeManager::buildFusionLightStyleSheet()
             alternate-background-color: #F7F7F7;
             color: #202020;
             border: 1px solid #D0D0D0;
+            show-decoration-selected: 1;
             selection-background-color: #308CC6;
             selection-color: #FFFFFF;
             outline: none;
+        }
+        QTreeView::branch:selected {
+            background-color: #308CC6;
         }
         QTreeView::item {
             padding: 4px 6px;
