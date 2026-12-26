@@ -2,6 +2,12 @@
 
 All notable changes to OpenIPScanner are documented in this file.
 
+## [0.8.1] - 2026-12-26
+
+### Fixed
+- Fixed Linux default terminal, VNC, RDP, SSH, Telnet, and URL launching across native, AppImage, Flatpak, and Snap installations (environment sanitization for AppImage/Flatpak, improved desktop terminal discovery and per-terminal CLI flags, case-preserving XDG default handler lookup, and `.desktop`/`xdg-open` fallback).
+- Fixed UTF-8 umlaut encoding and switched to the standard license agreement page in the Windows NSIS installer.
+
 ## [0.8 Beta] - 2026-12-17
 
 ### Added

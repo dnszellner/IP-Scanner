@@ -4,12 +4,12 @@ if(POLICY CMP0091)
 endif()
 
 project(OpenIPScanner
-    VERSION 0.8.0
+    VERSION 0.8.1
     DESCRIPTION "Network scanner for Windows and Linux"
     HOMEPAGE_URL "https://github.com/dnszellner/IP-Scanner"
     LANGUAGES CXX)
 
-set(APP_DISPLAY_VERSION "0.8 Beta")
+set(APP_DISPLAY_VERSION "0.8.1")
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)

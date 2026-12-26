@@ -2073,16 +2073,6 @@ static bool runInTerminal(const QString &title, const QString &cmd, const QStrin
     };
     fullArgs.append(args);
 
-    // 1. Run through sh so the terminal stays open after the command has finished.
-    // The command and its arguments are passed as positional parameters ("$0" "$@"),
-    // so they are never interpreted by the shell.
-    QStringList fullArgs = {
-        QStringLiteral("sh"), QStringLiteral("-c"),
-        QStringLiteral("\"$0\" \"$@\"; printf '\\n[Press Enter to close]'; read _"),
-        cmd
-    };
-    fullArgs.append(args);
-
     return launchCommandInLinuxTerminal(fullArgs);
 #endif
 }
