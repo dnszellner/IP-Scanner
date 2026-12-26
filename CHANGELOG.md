@@ -2,6 +2,16 @@
 
 All notable changes to OpenIPScanner are documented in this file.
 
+## [0.8.2] - 2026-12-26
+
+### Fixed
+- Fixed Linux native Qt theming by removing intrusive stylesheet overrides and accent-color masks that broke native desktop styles (e.g., KDE Breeze), preserving the system platform theme/palette in System mode and limiting Windows-style selection tweaks to Windows and explicit Fusion mode.
+- Fixed the generic Wayland fallback ("W") app icon in Linux AppImage and standalone binary builds by upgrading Linux CI builds to Qt `6.9.0` (`xdg-toplevel-icon-v1`), loading the real embedded OpenIPScanner icon (`:/icons/openipscanner.png`) at multi-size resolutions (`16–256px`), adding non-shadowing `NoDisplay=true` desktop/icon integration for uninstalled Linux runs, and matching X11/XWayland `WM_CLASS` (`exec -a openipscanner`) in `build-flatpak.sh`.
+
+### Changed
+- Switched CI Flatpak builds to `flatpak-builder` on `org.kde.Platform//6.9` (`org.kde.Sdk//6.9`) with read-only `xdg-config/kdeglobals` access for native KDE Breeze theming and Wayland icon support.
+- Updated `THIRD_PARTY_NOTICES.md` with the Qt `6.9.0` source archive reference for Linux builds and added unit tests for embedded app icon loading and Linux desktop icon integration.
+
 ## [0.8.1] - 2026-12-26
 
 ### Fixed
