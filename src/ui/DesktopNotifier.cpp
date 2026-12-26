@@ -78,7 +78,7 @@ void DesktopNotifier::onHostDiscovered(const HostInfo &host, bool windowMinimize
         return;
 
     m_knownIps.insert(host.ip);
-    if (!windowMinimized)
+    if (!m_enabled || !windowMinimized)
         return;
 
     m_pendingBatch.append(host);
@@ -101,6 +101,18 @@ void DesktopNotifier::onWindowRestored()
 void DesktopNotifier::setCoalesceDelayMs(int ms)
 {
     m_coalesceMs = qMax(0, ms);
+}
+
+void DesktopNotifier::setEnabled(bool enabled)
+{
+    m_enabled = enabled;
+    if (!m_enabled) {
+        m_coalesceTimer.stop();
+        m_pendingBatch.clear();
+        m_trayHideTimer.stop();
+        if (m_trayIcon)
+            m_trayIcon->hide();
+    }
 }
 
 void DesktopNotifier::setSystemDeliveryEnabled(bool enabled)

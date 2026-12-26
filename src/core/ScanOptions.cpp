@@ -60,6 +60,8 @@ void ScanOptions::save(QSettings &settings) const
     settings.setValue(QStringLiteral("enableShares"), enableShares);
     settings.setValue(QStringLiteral("enableOuiLookup"), enableOuiLookup);
     settings.setValue(QStringLiteral("enableSnmp"), enableSnmp);
+    settings.setValue(QStringLiteral("enableIpv6"), enableIpv6);
+    settings.setValue(QStringLiteral("enableNotifications"), enableNotifications);
     settings.setValue(QStringLiteral("persistScanResults"), persistScanResults);
 
     QStringList portStrings;
@@ -84,10 +86,12 @@ void ScanOptions::load(QSettings &settings)
     enableNetBios = settings.value(QStringLiteral("enableNetBios"), enableNetBios).toBool();
     enableMdns = settings.value(QStringLiteral("enableMdns"), enableMdns).toBool();
     enablePortScan = settings.value(QStringLiteral("enablePortScan"), enablePortScan).toBool();
-    enableShares = settings.value(QStringLiteral("enableShares"), enableShares).toBool();
-    enableOuiLookup = settings.value(QStringLiteral("enableOuiLookup"), enableOuiLookup).toBool();
-    enableSnmp = settings.value(QStringLiteral("enableSnmp"), enableSnmp).toBool();
-    persistScanResults = settings.value(QStringLiteral("persistScanResults"), persistScanResults).toBool();
+    enableShares = settings.value(QStringLiteral("enableShares"), true).toBool();
+    enableOuiLookup = settings.value(QStringLiteral("enableOuiLookup"), true).toBool();
+    enableSnmp = settings.value(QStringLiteral("enableSnmp"), true).toBool();
+    enableIpv6 = settings.value(QStringLiteral("enableIpv6"), true).toBool();
+    enableNotifications = settings.value(QStringLiteral("enableNotifications"), true).toBool();
+    persistScanResults = settings.value(QStringLiteral("persistScanResults"), true).toBool();
 
     const QString portStr = settings.value(QStringLiteral("ports")).toString();
     if (!portStr.isEmpty()) {

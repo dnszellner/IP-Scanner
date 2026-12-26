@@ -323,6 +323,13 @@ SettingsDialog::SettingsDialog(const ScanOptions &options,
 
     perfLayout->addWidget(advancedBox);
 
+    auto *notificationsBox = new QGroupBox(tr("Notifications"), perfWidget);
+    auto *notificationsLayout = new QVBoxLayout(notificationsBox);
+    m_notificationsCheck = new QCheckBox(tr("Notify when a new device is found (while minimized)"), notificationsBox);
+    m_notificationsCheck->setChecked(m_options.enableNotifications);
+    notificationsLayout->addWidget(m_notificationsCheck);
+    perfLayout->addWidget(notificationsBox);
+
     auto *privacyBox = new QGroupBox(tr("History && Privacy"), perfWidget);
     auto *privacyLayout = new QVBoxLayout(privacyBox);
     m_persistResultsCheck = new QCheckBox(tr("Remember scan results between sessions"), privacyBox);
@@ -370,6 +377,10 @@ SettingsDialog::SettingsDialog(const ScanOptions &options,
     m_mdnsCheck = new QCheckBox(tr("Query Multicast DNS (mDNS / RFC 6762 hostnames)"), protoBox);
     m_mdnsCheck->setChecked(m_options.enableMdns);
     protoBoxLayout->addWidget(m_mdnsCheck);
+
+    m_ipv6Check = new QCheckBox(tr("Resolve IPv6 Addresses (NDP, DNS AAAA && mDNS)"), protoBox);
+    m_ipv6Check->setChecked(m_options.enableIpv6);
+    protoBoxLayout->addWidget(m_ipv6Check);
 
     m_snmpCheck = new QCheckBox(tr("Query SNMP sysName (UDP 161, community 'public')"), protoBox);
     m_snmpCheck->setChecked(m_options.enableSnmp);
@@ -838,10 +849,12 @@ ScanOptions SettingsDialog::options() const
     opt.enableDns = m_dnsCheck->isChecked();
     opt.enableNetBios = m_netbiosCheck->isChecked();
     opt.enableMdns = m_mdnsCheck->isChecked();
+    opt.enableIpv6 = m_ipv6Check->isChecked();
     opt.enableSnmp = m_snmpCheck->isChecked();
     opt.enablePortScan = m_portScanCheck->isChecked();
     opt.enableShares = m_sharesCheck->isChecked();
     opt.enableOuiLookup = m_ouiCheck->isChecked();
+    opt.enableNotifications = m_notificationsCheck->isChecked();
     opt.persistScanResults = m_persistResultsCheck->isChecked();
 
     opt.ports.clear();

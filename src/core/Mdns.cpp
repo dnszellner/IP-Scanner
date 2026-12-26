@@ -378,3 +378,167 @@ QString Mdns::querySnmpSysName(quint32 ip, int timeoutMs)
 
     return QString();
 }
+
+static QByteArray buildAaaaQueryPacket(const QString &fqdn, quint16 txId, quint16 qclass)
+{
+    QByteArray packet;
+    packet.append(static_cast<char>((txId >> 8) & 0xFF));
+    packet.append(static_cast<char>(txId & 0xFF));
+    packet.append(char(0x00)); packet.append(char(0x00)); // Standard query
+    packet.append(char(0x00)); packet.append(char(0x01)); // QDCOUNT = 1
+    packet.append(char(0x00)); packet.append(char(0x00)); // ANCOUNT = 0
+    packet.append(char(0x00)); packet.append(char(0x00)); // NSCOUNT = 0
+    packet.append(char(0x00)); packet.append(char(0x00)); // ARCOUNT = 0
+
+    const QStringList labels = fqdn.split(QLatin1Char('.'), Qt::SkipEmptyParts);
+    if (labels.isEmpty())
+        return QByteArray();
+
+    for (const QString &label : labels) {
+        if (label.toUtf8().size() > 63)
+            return QByteArray();
+        appendLabel(packet, label);
+    }
+    packet.append(char(0x00));
+
+    // QTYPE = AAAA (28 = 0x001C)
+    packet.append(char(0x00)); packet.append(char(0x1C));
+    // QCLASS = IN (0x0001) or QU (0x8001)
+    packet.append(static_cast<char>((qclass >> 8) & 0xFF));
+    packet.append(static_cast<char>(qclass & 0xFF));
+    return packet;
+}
+
+static QStringList parseAaaaResponse(const QByteArray &response, const QString &expectedFqdn)
+{
+    QStringList results;
+    if (response.size() < 12)
+        return results;
+
+    const unsigned char *buf = reinterpret_cast<const unsigned char *>(response.constData());
+    const int len = response.size();
+
+    // Must be a response (QR bit set)
+    if ((buf[2] & 0x80) == 0)
+        return results;
+
+    const quint16 qdcount = (static_cast<quint16>(buf[4]) << 8) | buf[5];
+    const quint16 ancount = (static_cast<quint16>(buf[6]) << 8) | buf[7];
+    const quint16 nscount = (static_cast<quint16>(buf[8]) << 8) | buf[9];
+    const quint16 arcount = (static_cast<quint16>(buf[10]) << 8) | buf[11];
+    if (ancount == 0 && arcount == 0)
+        return results;
+
+    int offset = 12;
+    for (int i = 0; i < qdcount && offset < len; ++i) {
+        parseDnsName(buf, len, offset);
+        if (offset + 4 > len)
+            return results;
+        offset += 4;
+    }
+
+    const int totalRecords = qMin<int>(ancount + nscount + arcount, 64);
+    for (int i = 0; i < totalRecords && offset < len; ++i) {
+        const QString rrName = parseDnsName(buf, len, offset);
+        if (offset + 10 > len)
+            break;
+        const quint16 type = (static_cast<quint16>(buf[offset]) << 8) | buf[offset + 1];
+        offset += 8; // type, class, ttl
+        const quint16 rdlen = (static_cast<quint16>(buf[offset]) << 8) | buf[offset + 1];
+        offset += 2;
+        if (offset + rdlen > len)
+            break;
+
+        if (type == 0x001C && rdlen == 16 &&
+            rrName.compare(expectedFqdn, Qt::CaseInsensitive) == 0) {
+            Q_IPV6ADDR bytes;
+            for (int b = 0; b < 16; ++b)
+                bytes[b] = static_cast<quint8>(buf[offset + b]);
+            const QString addrStr = QHostAddress(bytes).toString();
+            if (!addrStr.isEmpty() && !results.contains(addrStr, Qt::CaseInsensitive))
+                results.append(addrStr);
+        }
+        offset += rdlen;
+    }
+
+    return results;
+}
+
+QStringList Mdns::resolveIpv6(const QString &mdnsName, int timeoutMs, const std::atomic_bool *cancelFlag)
+{
+    if (cancelFlag && cancelFlag->load())
+        return {};
+
+    QString fqdn = mdnsName.trimmed();
+    while (fqdn.endsWith(QLatin1Char('.')))
+        fqdn.chop(1);
+    if (fqdn.isEmpty())
+        return {};
+    if (!fqdn.endsWith(QLatin1String(".local"), Qt::CaseInsensitive))
+        fqdn.append(QStringLiteral(".local"));
+
+    QUdpSocket socket;
+    if (!socket.bind(QHostAddress::AnyIPv4, 0))
+        return {};
+
+    const quint16 txId = static_cast<quint16>(QRandomGenerator::global()->bounded(1, 0x10000));
+    const unsigned char txHi = static_cast<unsigned char>((txId >> 8) & 0xFF);
+    const unsigned char txLo = static_cast<unsigned char>(txId & 0xFF);
+
+    const QByteArray packet = buildAaaaQueryPacket(fqdn, txId, 0x8001);
+    if (packet.isEmpty())
+        return {};
+
+    const QHostAddress group(QStringLiteral("224.0.0.251"));
+    socket.writeDatagram(packet, group, 5353);
+
+    QStringList collected;
+    QElapsedTimer timer;
+    timer.start();
+    const int budgetMs = qMax(100, timeoutMs);
+
+    while (timer.elapsed() < budgetMs) {
+        if (cancelFlag && cancelFlag->load())
+            break;
+        const int remaining = qMin(80, budgetMs - static_cast<int>(timer.elapsed()));
+        if (remaining <= 0 || !socket.waitForReadyRead(remaining))
+            continue;
+
+        int drained = 0;
+        while (socket.hasPendingDatagrams() && drained < 64 && timer.elapsed() < budgetMs) {
+            ++drained;
+            const qint64 pendingSize = socket.pendingDatagramSize();
+            if (pendingSize < 0)
+                break;
+            if (pendingSize == 0) {
+                socket.readDatagram(nullptr, 0);
+                continue;
+            }
+            if (pendingSize > 8192) {
+                char discard[512];
+                socket.readDatagram(discard, sizeof(discard));
+                continue;
+            }
+            QByteArray candidate(static_cast<int>(pendingSize), 0);
+            const qint64 readLen = socket.readDatagram(candidate.data(), candidate.size());
+            if (readLen < 12)
+                continue;
+            candidate.resize(static_cast<int>(readLen));
+
+            const unsigned char rxHi = static_cast<unsigned char>(candidate[0]);
+            const unsigned char rxLo = static_cast<unsigned char>(candidate[1]);
+            if (!((rxHi == txHi && rxLo == txLo) || (rxHi == 0x00 && rxLo == 0x00)))
+                continue;
+
+            const QStringList parsed = parseAaaaResponse(candidate, fqdn);
+            for (const QString &addr : parsed) {
+                if (!collected.contains(addr, Qt::CaseInsensitive))
+                    collected.append(addr);
+            }
+            if (!collected.isEmpty())
+                return collected;
+        }
+    }
+
+    return collected;
+}

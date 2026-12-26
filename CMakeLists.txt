@@ -33,6 +33,7 @@ set(CORE_SOURCES
     src/core/NetworkInfo.h         src/core/NetworkInfo.cpp
     src/core/Pinger.h              src/core/Pinger.cpp
     src/core/ArpResolver.h         src/core/ArpResolver.cpp
+    src/core/Ipv6Resolver.h        src/core/Ipv6Resolver.cpp
     src/core/NetBios.h             src/core/NetBios.cpp
     src/core/Mdns.h                src/core/Mdns.cpp
     src/core/PortProbe.h           src/core/PortProbe.cpp

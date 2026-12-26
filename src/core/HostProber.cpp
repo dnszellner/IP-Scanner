@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "HostProber.h"
 #include "ArpResolver.h"
+#include "Ipv6Resolver.h"
 #include "Mdns.h"
 #include "NetBios.h"
 #include "NetworkInfo.h"
@@ -250,6 +251,15 @@ HostInfo HostProber::probe(quint32 ip,
         const QString snmpName = Mdns::querySnmpSysName(ip, 220);
         if (!snmpName.isEmpty())
             host.hostName = snmpName;
+    }
+
+    if (checkPauseAndCancel())
+        return host;
+
+    // 7c. IPv6 Address Discovery (local interfaces, NDP cache, DNS AAAA, mDNS AAAA)
+    if (options.enableIpv6) {
+        host.ipv6Addresses = Ipv6Resolver::resolveForHost(host, qMin(options.pingTimeoutMs, 600), cancelFlag);
+        host.ipv6 = Ipv6Resolver::selectBestIpv6(host.ipv6Addresses);
     }
 
     if (checkPauseAndCancel())

@@ -65,7 +65,7 @@ bool Exporter::exportCsv(const QString &filePath, const QVector<HostInfo> &hosts
     out.setGenerateByteOrderMark(true);
 
     // Header
-    out << "Status,Name,IP,Manufacturer,MAC,User,Workgroup,Ping (ms),Services,Shares,Comment\n";
+    out << "Status,Name,IP,Manufacturer,MAC,IPv6,User,Workgroup,Ping (ms),Services,Shares,Comment\n";
 
     for (const HostInfo &h : hosts) {
         QStringList svcs;
@@ -85,6 +85,7 @@ bool Exporter::exportCsv(const QString &filePath, const QVector<HostInfo> &hosts
             << escapeCsv(h.ipString()) << ","
             << escapeCsv(h.vendor) << ","
             << escapeCsv(h.mac) << ","
+            << escapeCsv(h.ipv6) << ","
             << escapeCsv(h.netbiosUser) << ","
             << escapeCsv(h.workgroup) << ","
             << (h.rttMs >= 0 ? QString::number(h.rttMs) : QString()) << ","
@@ -150,7 +151,7 @@ bool Exporter::exportHtml(const QString &filePath, const QVector<HostInfo> &host
         << "  <th>" << QCoreApplication::translate("Exporter", "Status").toHtmlEscaped()
         << "</th><th>" << QCoreApplication::translate("Exporter", "Name").toHtmlEscaped()
         << "</th><th>IP</th><th>" << QCoreApplication::translate("Exporter", "Manufacturer").toHtmlEscaped()
-        << "</th><th>MAC</th><th>" << QCoreApplication::translate("Exporter", "User").toHtmlEscaped()
+        << "</th><th>MAC</th><th>IPv6</th><th>" << QCoreApplication::translate("Exporter", "User").toHtmlEscaped()
         << "</th><th>" << QCoreApplication::translate("Exporter", "Services & Shares").toHtmlEscaped()
         << "</th><th>" << QCoreApplication::translate("Exporter", "Comments").toHtmlEscaped() << "</th>\n"
         << "</tr>\n</thead>\n<tbody>\n";
@@ -171,6 +172,7 @@ bool Exporter::exportHtml(const QString &filePath, const QVector<HostInfo> &host
             << "  <td>" << h.ipString().toHtmlEscaped() << "</td>\n"
             << "  <td>" << h.vendor.toHtmlEscaped() << "</td>\n"
             << "  <td><code>" << h.mac.toHtmlEscaped() << "</code></td>\n"
+            << "  <td><code>" << h.ipv6.toHtmlEscaped() << "</code></td>\n"
             << "  <td>" << h.netbiosUser.toHtmlEscaped() << "</td>\n"
             << "  <td>\n";
 
@@ -222,6 +224,7 @@ bool Exporter::exportXml(const QString &filePath, const QVector<HostInfo> &hosts
         xml.writeTextElement(QStringLiteral("rtt"), QString::number(h.rttMs));
         xml.writeTextElement(QStringLiteral("name"), h.displayName());
         xml.writeTextElement(QStringLiteral("mac"), h.mac);
+        xml.writeTextElement(QStringLiteral("ipv6"), h.ipv6);
         xml.writeTextElement(QStringLiteral("manufacturer"), h.vendor);
         xml.writeTextElement(QStringLiteral("user"), h.netbiosUser);
         xml.writeTextElement(QStringLiteral("workgroup"), h.workgroup);

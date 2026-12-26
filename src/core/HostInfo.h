@@ -5,6 +5,7 @@
 #include <QJsonObject>
 #include <QMetaType>
 #include <QString>
+#include <QStringList>
 #include <QVector>
 
 QString ipToString(quint32 ip);
@@ -61,6 +62,8 @@ struct HostInfo
     QString mdnsName;
 
     QString mac;
+    QString ipv6;          ///< primary canonical RFC 5952 IPv6 address (no %scope)
+    QStringList ipv6Addresses; ///< all discovered unique IPv6 addresses, ranked best-first
     QString vendor;
     QString comment;
 

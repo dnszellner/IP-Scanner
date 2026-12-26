@@ -27,6 +27,8 @@ public:
     void onWindowRestored();
 
     void setCoalesceDelayMs(int ms);
+    void setEnabled(bool enabled);
+    bool isEnabled() const { return m_enabled; }
     void setSystemDeliveryEnabled(bool enabled);
 
     static QString formatDeviceLabel(const HostInfo &host);
@@ -53,6 +55,7 @@ private:
     QVector<HostInfo> m_pendingBatch;
     QTimer m_coalesceTimer;
     int m_coalesceMs = 1500;
+    bool m_enabled = true;
     bool m_systemDeliveryEnabled = true;
 
     QSystemTrayIcon *m_trayIcon = nullptr;
