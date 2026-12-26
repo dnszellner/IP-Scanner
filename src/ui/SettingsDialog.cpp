@@ -323,6 +323,13 @@ SettingsDialog::SettingsDialog(const ScanOptions &options,
 
     perfLayout->addWidget(advancedBox);
 
+    auto *notificationsBox = new QGroupBox(tr("Notifications"), perfWidget);
+    auto *notificationsLayout = new QVBoxLayout(notificationsBox);
+    m_notificationsCheck = new QCheckBox(tr("Notify when a new device is found (while minimized)"), notificationsBox);
+    m_notificationsCheck->setChecked(m_options.enableNotifications);
+    notificationsLayout->addWidget(m_notificationsCheck);
+    perfLayout->addWidget(notificationsBox);
+
     auto *privacyBox = new QGroupBox(tr("History && Privacy"), perfWidget);
     auto *privacyLayout = new QVBoxLayout(privacyBox);
     m_persistResultsCheck = new QCheckBox(tr("Remember scan results between sessions"), privacyBox);
@@ -370,6 +377,10 @@ SettingsDialog::SettingsDialog(const ScanOptions &options,
     m_mdnsCheck = new QCheckBox(tr("Query Multicast DNS (mDNS / RFC 6762 hostnames)"), protoBox);
     m_mdnsCheck->setChecked(m_options.enableMdns);
     protoBoxLayout->addWidget(m_mdnsCheck);
+
+    m_ipv6Check = new QCheckBox(tr("Resolve IPv6 Addresses (NDP, DNS AAAA && mDNS)"), protoBox);
+    m_ipv6Check->setChecked(m_options.enableIpv6);
+    protoBoxLayout->addWidget(m_ipv6Check);
 
     m_snmpCheck = new QCheckBox(tr("Query SNMP sysName (UDP 161, community 'public')"), protoBox);
     m_snmpCheck->setChecked(m_options.enableSnmp);
@@ -467,17 +478,19 @@ SettingsDialog::SettingsDialog(const ScanOptions &options,
 
         ctrl.combo->addItem(AppIcons::styleNative(), tr("System Default (Auto-Detect)"), QStringLiteral("auto"));
 
+        bool hasVisiblePreset = false;
         bool hasInstalled = false;
-        bool hasMissing = false;
         for (const RemoteClientOption &opt : ctrl.presets) {
-            if (opt.installed)
+            if (opt.installed) {
                 hasInstalled = true;
-            else
-                hasMissing = true;
+                break;
+            }
         }
 
         bool separatorInserted = false;
         for (const RemoteClientOption &opt : ctrl.presets) {
+            if (!opt.installed && opt.id != initialChoice.clientId)
+                continue;
             if (!opt.installed && hasInstalled && !separatorInserted) {
                 ctrl.combo->insertSeparator(ctrl.combo->count());
                 separatorInserted = true;
@@ -486,8 +499,9 @@ SettingsDialog::SettingsDialog(const ScanOptions &options,
                 ? displayNameForRemoteOption(opt)
                 : tr("%1 (not detected)").arg(displayNameForRemoteOption(opt));
             ctrl.combo->addItem(opt.installed ? AppIcons::hostAlive() : AppIcons::hostDead(), label, opt.id);
+            hasVisiblePreset = true;
         }
-        if (hasInstalled || hasMissing)
+        if (hasVisiblePreset)
             ctrl.combo->insertSeparator(ctrl.combo->count());
         ctrl.combo->addItem(AppIcons::openFile(), tr("Custom Program..."), QStringLiteral("custom"));
 
@@ -835,10 +849,12 @@ ScanOptions SettingsDialog::options() const
     opt.enableDns = m_dnsCheck->isChecked();
     opt.enableNetBios = m_netbiosCheck->isChecked();
     opt.enableMdns = m_mdnsCheck->isChecked();
+    opt.enableIpv6 = m_ipv6Check->isChecked();
     opt.enableSnmp = m_snmpCheck->isChecked();
     opt.enablePortScan = m_portScanCheck->isChecked();
     opt.enableShares = m_sharesCheck->isChecked();
     opt.enableOuiLookup = m_ouiCheck->isChecked();
+    opt.enableNotifications = m_notificationsCheck->isChecked();
     opt.persistScanResults = m_persistResultsCheck->isChecked();
 
     opt.ports.clear();

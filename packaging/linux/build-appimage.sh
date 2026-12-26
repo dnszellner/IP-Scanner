@@ -22,6 +22,7 @@ mkdir -p "${APPDIR}/usr/bin" \
          "${APPDIR}/usr/plugins" \
          "${APPDIR}/usr/share/applications" \
          "${APPDIR}/usr/share/metainfo" \
+         "${APPDIR}/usr/share/knotifications6" \
          "${APPDIR}/usr/share/icons/hicolor/scalable/apps" \
          "${APPDIR}/usr/share/icons/hicolor/256x256/apps" \
          "${APPDIR}/usr/share/licenses/openipscanner" \
@@ -42,6 +43,9 @@ cp -f "${SRC_DIR}/packaging/linux/org.openipscanner.OpenIPScanner.desktop" \
 
 cp -f "${SRC_DIR}/packaging/linux/org.openipscanner.OpenIPScanner.metainfo.xml" \
       "${APPDIR}/usr/share/metainfo/org.openipscanner.OpenIPScanner.metainfo.xml"
+
+cp -f "${SRC_DIR}/packaging/linux/openipscanner.notifyrc" \
+      "${APPDIR}/usr/share/knotifications6/openipscanner.notifyrc"
 
 cp -f "${SRC_DIR}/packaging/icons/openipscanner.svg" \
       "${APPDIR}/usr/share/icons/hicolor/scalable/apps/org.openipscanner.OpenIPScanner.svg"

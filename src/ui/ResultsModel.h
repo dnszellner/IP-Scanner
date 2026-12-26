@@ -19,8 +19,9 @@ public:
         ColIp = 2,
         ColManufacturer = 3,
         ColMac = 4,
-        ColComments = 5,
-        ColCount = 6
+        ColIpv6 = 5,
+        ColComments = 6,
+        ColCount = 7
     };
 
     enum CustomRole {

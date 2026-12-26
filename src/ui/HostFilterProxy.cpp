@@ -58,6 +58,12 @@ bool HostFilterProxy::filterAcceptsRow(int sourceRow, const QModelIndex &sourceP
             return true;
         if (host.mac.contains(m_searchText, Qt::CaseInsensitive))
             return true;
+        if (host.ipv6.contains(m_searchText, Qt::CaseInsensitive))
+            return true;
+        for (const QString &v6 : host.ipv6Addresses) {
+            if (v6.contains(m_searchText, Qt::CaseInsensitive))
+                return true;
+        }
         if (host.vendor.contains(m_searchText, Qt::CaseInsensitive))
             return true;
         if (host.netbiosUser.contains(m_searchText, Qt::CaseInsensitive))

@@ -19,6 +19,8 @@
 #include <QToolButton>
 #include <QTreeView>
 
+class DesktopNotifier;
+
 class MainWindow : public QMainWindow
 {
     Q_OBJECT
@@ -27,6 +29,7 @@ public:
     ~MainWindow() override;
 
 protected:
+    void changeEvent(QEvent *event) override;
     void resizeEvent(QResizeEvent *event) override;
     void showEvent(QShowEvent *event) override;
     bool eventFilter(QObject *watched, QEvent *event) override;
@@ -111,6 +114,7 @@ private:
 
     Scanner m_scanner;
     ScanOptions m_options;
+    DesktopNotifier *m_notifier = nullptr;
 
     // Menu bar menus & actions (updated in-place for KDE Global Menu / DBusMenu compatibility)
     QMenu *m_fileMenu = nullptr;

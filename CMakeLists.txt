@@ -4,12 +4,12 @@ if(POLICY CMP0091)
 endif()
 
 project(OpenIPScanner
-    VERSION 0.8.4
+    VERSION 0.8.5
     DESCRIPTION "Network scanner for Windows and Linux"
     HOMEPAGE_URL "https://github.com/dnszellner/IP-Scanner"
     LANGUAGES CXX)
 
-set(APP_DISPLAY_VERSION "0.8.4")
+set(APP_DISPLAY_VERSION "0.8.5")
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -33,6 +33,7 @@ set(CORE_SOURCES
     src/core/NetworkInfo.h         src/core/NetworkInfo.cpp
     src/core/Pinger.h              src/core/Pinger.cpp
     src/core/ArpResolver.h         src/core/ArpResolver.cpp
+    src/core/Ipv6Resolver.h        src/core/Ipv6Resolver.cpp
     src/core/NetBios.h             src/core/NetBios.cpp
     src/core/Mdns.h                src/core/Mdns.cpp
     src/core/PortProbe.h           src/core/PortProbe.cpp
@@ -56,6 +57,7 @@ set(UI_SOURCES
     src/ui/ThemeStyleSheets.cpp
     src/ui/ThemeStyle.cpp
     src/ui/CommentStore.h          src/ui/CommentStore.cpp
+    src/ui/DesktopNotifier.h       src/ui/DesktopNotifier.cpp
     src/ui/ResultsModel.h          src/ui/ResultsModel.cpp
     src/ui/HostFilterProxy.h       src/ui/HostFilterProxy.cpp
     src/ui/Launcher.h              src/ui/Launcher.cpp
@@ -128,8 +130,20 @@ else()
     endif()
 endif()
 
+if(UNIX AND NOT APPLE)
+    find_package(Qt${QT_VERSION_MAJOR} QUIET COMPONENTS DBus)
+    if(Qt${QT_VERSION_MAJOR}DBus_FOUND)
+        target_link_libraries(${APP_TARGET} PRIVATE Qt${QT_VERSION_MAJOR}::DBus)
+        target_compile_definitions(${APP_TARGET} PRIVATE OPENIPSCANNER_HAS_QT_DBUS)
+        message(STATUS "Qt${QT_VERSION_MAJOR}::DBus enabled for native Linux desktop notifications")
+    endif()
+endif()
+
 if(WIN32)
-    target_link_libraries(${APP_TARGET} PRIVATE dwmapi)
+    target_link_libraries(${APP_TARGET} PRIVATE dwmapi shell32 advapi32 ole32)
+    if(MSVC)
+        target_link_libraries(${APP_TARGET} PRIVATE runtimeobject)
+    endif()
 
     option(BUILD_WINDOWS_INSTALLER "Automatically build Windows NSIS installer during compilation" ON)
 
@@ -335,6 +349,7 @@ if(BUILD_TESTING)
         set(TEST_UI_SOURCES
             src/ui/AppIcons.h              src/ui/AppIcons.cpp
             src/ui/CommentStore.h          src/ui/CommentStore.cpp
+            src/ui/DesktopNotifier.h       src/ui/DesktopNotifier.cpp
             src/ui/Exporter.h              src/ui/Exporter.cpp
             src/ui/HostFilterProxy.h       src/ui/HostFilterProxy.cpp
             src/ui/LanguageManager.h       src/ui/LanguageManager.cpp
@@ -364,6 +379,16 @@ if(BUILD_TESTING)
             target_compile_options(openipscanner_tests PRIVATE /utf-8 /W3)
         else()
             target_compile_options(openipscanner_tests PRIVATE $<$<COMPILE_LANGUAGE:CXX>:-Wall -Wextra>)
+        endif()
+        if(UNIX AND NOT APPLE AND Qt${QT_VERSION_MAJOR}DBus_FOUND)
+            target_link_libraries(openipscanner_tests PRIVATE Qt${QT_VERSION_MAJOR}::DBus)
+            target_compile_definitions(openipscanner_tests PRIVATE OPENIPSCANNER_HAS_QT_DBUS)
+        endif()
+        if(WIN32)
+            target_link_libraries(openipscanner_tests PRIVATE advapi32 ole32)
+            if(MSVC)
+                target_link_libraries(openipscanner_tests PRIVATE runtimeobject)
+            endif()
         endif()
         add_test(NAME OpenIPScannerTests COMMAND openipscanner_tests)
         if(WIN32)
@@ -401,6 +426,8 @@ else()
             DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
     install(FILES packaging/linux/org.openipscanner.OpenIPScanner.metainfo.xml
             DESTINATION ${CMAKE_INSTALL_DATADIR}/metainfo)
+    install(FILES packaging/linux/openipscanner.notifyrc
+            DESTINATION ${CMAKE_INSTALL_DATADIR}/knotifications6)
     install(FILES packaging/icons/openipscanner.svg
             DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps
             RENAME org.openipscanner.OpenIPScanner.svg)

@@ -71,6 +71,7 @@ private:
     QSpinBox *m_portTimeoutSpin = nullptr;
 
     // Toggles & Privacy
+    QCheckBox *m_notificationsCheck = nullptr;
     QCheckBox *m_persistResultsCheck = nullptr;
     QCheckBox *m_arpCheck = nullptr;
     QCheckBox *m_icmpCheck = nullptr;
@@ -78,6 +79,7 @@ private:
     QCheckBox *m_dnsCheck = nullptr;
     QCheckBox *m_netbiosCheck = nullptr;
     QCheckBox *m_mdnsCheck = nullptr;
+    QCheckBox *m_ipv6Check = nullptr;
     QCheckBox *m_snmpCheck = nullptr;
     QCheckBox *m_portScanCheck = nullptr;
     QCheckBox *m_sharesCheck = nullptr;

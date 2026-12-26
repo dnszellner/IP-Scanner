@@ -149,6 +149,14 @@ QJsonObject HostInfo::toJson() const
     o.insert(QStringLiteral("workgroup"), workgroup);
     o.insert(QStringLiteral("mdnsName"), mdnsName);
     o.insert(QStringLiteral("mac"), mac);
+    if (!ipv6.isEmpty())
+        o.insert(QStringLiteral("ipv6"), ipv6);
+    if (!ipv6Addresses.isEmpty()) {
+        QJsonArray v6Arr;
+        for (const QString &addr : ipv6Addresses)
+            v6Arr.append(addr);
+        o.insert(QStringLiteral("ipv6Addresses"), v6Arr);
+    }
     o.insert(QStringLiteral("vendor"), vendor);
     o.insert(QStringLiteral("comment"), comment);
     if (lastSeen.isValid())
@@ -190,6 +198,18 @@ HostInfo HostInfo::fromJson(const QJsonObject &o)
     h.workgroup = sanitizeNetworkText(o.value(QStringLiteral("workgroup")).toString(), 64);
     h.mdnsName = sanitizeNetworkText(o.value(QStringLiteral("mdnsName")).toString(), 253);
     h.mac = ArpResolver::normalizeMac(o.value(QStringLiteral("mac")).toString());
+    h.ipv6 = sanitizeNetworkText(o.value(QStringLiteral("ipv6")).toString(), 64);
+    const QJsonArray v6Arr = o.value(QStringLiteral("ipv6Addresses")).toArray();
+    const int maxV6 = qMin<int>(v6Arr.size(), 32);
+    for (int i = 0; i < maxV6; ++i) {
+        const QString addr = sanitizeNetworkText(v6Arr.at(i).toString(), 64);
+        if (!addr.isEmpty() && !h.ipv6Addresses.contains(addr, Qt::CaseInsensitive))
+            h.ipv6Addresses.append(addr);
+    }
+    if (h.ipv6.isEmpty() && !h.ipv6Addresses.isEmpty())
+        h.ipv6 = h.ipv6Addresses.first();
+    else if (!h.ipv6.isEmpty() && !h.ipv6Addresses.contains(h.ipv6, Qt::CaseInsensitive))
+        h.ipv6Addresses.prepend(h.ipv6);
     h.vendor = sanitizeNetworkText(o.value(QStringLiteral("vendor")).toString(), 128);
     h.comment = sanitizeNetworkText(o.value(QStringLiteral("comment")).toString(), 512);
     h.lastSeen = QDateTime::fromString(o.value(QStringLiteral("lastSeen")).toString(), Qt::ISODate);

@@ -20,6 +20,8 @@
       <li>Automatic local subnet range detection</li>
       <li>NetBIOS names, workgroup, and logged-on user discovery</li>
       <li>Multicast DNS (mDNS / RFC 6762) hostname resolution</li>
+      <li>IPv6 address discovery via local interfaces, NDP cache, DNS AAAA, and mDNS AAAA</li>
+      <li>Native desktop notifications when new devices are discovered while minimized</li>
       <li>Hardware manufacturer identification via IEEE MAC OUI database</li>
       <li>SMB shared folders and printer discovery</li>
       <li>Remote access launcher (RDP, SSH, Telnet, VNC, HTTP/HTTPS, FTP)</li>
@@ -33,6 +35,11 @@
   </provides>
   <content_rating type="oars-1.1" />
   <releases>
+    <release version="0.8.5" date="2026-12-26">
+      <description>
+        <p>OpenIPScanner 0.8.5: added IPv6 address column and multi-layered discovery (NDP, DNS AAAA, mDNS AAAA) with search/export/copy support, added native cross-platform desktop notifications while minimized, added Settings toggles for IPv6 and notifications, enabled all options by default on first run, hid undetected remote client presets, and restored balanced Windows/Linux UI padding.</p>
+      </description>
+    </release>
     <release version="0.8.4" date="2026-12-26">
       <description>
         <p>OpenIPScanner 0.8.4: fixed Wayland titlebar icon artifacts via named XDG theme icons and Qt 6.9.3, fixed Options dialog tab scroll arrows and vertical overflow on Linux, and upgraded the Flatpak runtime to org.kde.Platform 6.10.</p>

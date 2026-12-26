@@ -36,6 +36,7 @@ mkdir -p "${FP_BUILD_DIR}/files/bin" \
          "${FP_BUILD_DIR}/files/plugins" \
          "${FP_BUILD_DIR}/files/share/applications" \
          "${FP_BUILD_DIR}/files/share/metainfo" \
+         "${FP_BUILD_DIR}/files/share/knotifications6" \
          "${FP_BUILD_DIR}/files/share/icons/hicolor/scalable/apps" \
          "${FP_BUILD_DIR}/files/share/icons/hicolor/256x256/apps" \
          "${FP_BUILD_DIR}/files/share/licenses/openipscanner" \
@@ -177,6 +178,8 @@ fi
 # Copy licenses, desktop entry, metainfo, and icons into both /app/share and export/share
 cp -f "${SRC_DIR}/LICENSE" "${FP_BUILD_DIR}/files/share/licenses/openipscanner/LICENSE"
 cp -f "${SRC_DIR}/THIRD_PARTY_NOTICES.md" "${FP_BUILD_DIR}/files/share/licenses/openipscanner/THIRD_PARTY_NOTICES.md"
+cp -f "${SRC_DIR}/packaging/linux/openipscanner.notifyrc" \
+      "${FP_BUILD_DIR}/files/share/knotifications6/openipscanner.notifyrc"
 if [ -d "${APPDIR}/usr/share/licenses/bundled-libs" ]; then
     mkdir -p "${FP_BUILD_DIR}/files/share/licenses/bundled-libs"
     cp -a "${APPDIR}/usr/share/licenses/bundled-libs/." "${FP_BUILD_DIR}/files/share/licenses/bundled-libs/"

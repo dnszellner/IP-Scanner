@@ -4,10 +4,12 @@
 #include "AppIcons.h"
 #include "ArpResolver.h"
 #include "CommentStore.h"
+#include "DesktopNotifier.h"
 #include "Exporter.h"
 #include "HostFilterProxy.h"
 #include "HostInfo.h"
 #include "IpRange.h"
+#include "Ipv6Resolver.h"
 #include "LanguageManager.h"
 #include "Launcher.h"
 #include "OuiDatabase.h"
@@ -53,6 +55,8 @@ private slots:
     void testLinuxLauncherHelpers();
     void testAppIconLoadedFromResource();
     void testLinuxDesktopIconIntegration();
+    void testDesktopNotifierLogic();
+    void testIpv6ResolverAndUi();
 };
 
 void TestOpenIPScanner::initTestCase()
@@ -417,6 +421,8 @@ void TestOpenIPScanner::testExporterFormatsAndSecurity()
     h.rttMs = 4;
     h.hostName = QStringLiteral("=cmd|' /C calc'!A0");
     h.vendor = QStringLiteral("<script>alert(1)</script>");
+    h.ipv6 = QStringLiteral("2001:db8::42");
+    h.ipv6Addresses = {h.ipv6, QStringLiteral("fe80::1")};
     h.comment = QStringLiteral("+SUM(1,2)");
     h.services = {{80, QStringLiteral("HTTP"), QStringLiteral("Apache")}};
     h.shares = {{QStringLiteral("Docs"), QStringLiteral("Public"), false},
@@ -434,6 +440,7 @@ void TestOpenIPScanner::testExporterFormatsAndSecurity()
     const QString csvText = QString::fromUtf8(csvBytes);
     QVERIFY(csvText.contains(QStringLiteral("'=cmd")));
     QVERIFY(csvText.contains(QStringLiteral("'+SUM(1,2)")));
+    QVERIFY(csvText.contains(QStringLiteral("2001:db8::42")));
     QVERIFY(csvText.contains(QStringLiteral("\"Docs; =CMD|' /C calc'!A0; HP\"")));
 
     // HTML: XSS escaping + Comments column + portable HTML entities
@@ -445,6 +452,8 @@ void TestOpenIPScanner::testExporterFormatsAndSecurity()
     QVERIFY(!htmlText.contains(QStringLiteral("<script>")));
     QVERIFY(htmlText.contains(QStringLiteral("&lt;script&gt;alert(1)&lt;/script&gt;")));
     QVERIFY(htmlText.contains(QStringLiteral("<th>Comments</th>")));
+    QVERIFY(htmlText.contains(QStringLiteral("<th>IPv6</th>")));
+    QVERIFY(htmlText.contains(QStringLiteral("2001:db8::42")));
     QVERIFY(htmlText.contains(QStringLiteral("+SUM(1,2)")));
     QVERIFY(htmlText.contains(QStringLiteral("&#128193;")));
     QVERIFY(htmlText.contains(QStringLiteral("&#128424;")));
@@ -457,13 +466,18 @@ void TestOpenIPScanner::testExporterFormatsAndSecurity()
     QVERIFY(xmlFile.open(QIODevice::ReadOnly));
     QXmlStreamReader xml(&xmlFile);
     QString parsedComment;
+    QString parsedIpv6;
     while (!xml.atEnd()) {
-        if (xml.readNext() == QXmlStreamReader::StartElement && xml.name() == QLatin1String("comment")) {
-            parsedComment = xml.readElementText();
+        if (xml.readNext() == QXmlStreamReader::StartElement) {
+            if (xml.name() == QLatin1String("comment"))
+                parsedComment = xml.readElementText();
+            else if (xml.name() == QLatin1String("ipv6"))
+                parsedIpv6 = xml.readElementText();
         }
     }
     QVERIFY(!xml.hasError());
     QCOMPARE(parsedComment, QStringLiteral("+SUM(1,2)"));
+    QCOMPARE(parsedIpv6, QStringLiteral("2001:db8::42"));
 
     // JSON: valid array & round-trip
     const QString jsonPath = dir.filePath(QStringLiteral("out.json"));
@@ -574,8 +588,18 @@ void TestOpenIPScanner::testScanOptionsSaveLoad()
     QSettings settings(iniPath, QSettings::IniFormat);
 
     ScanOptions opts;
-    QCOMPARE(opts.enableShares, false);
-    QCOMPARE(opts.enableSnmp, false);
+    QCOMPARE(opts.enableArp, true);
+    QCOMPARE(opts.enableIcmp, true);
+    QCOMPARE(opts.enableTcpPing, true);
+    QCOMPARE(opts.enableDns, true);
+    QCOMPARE(opts.enableNetBios, true);
+    QCOMPARE(opts.enableMdns, true);
+    QCOMPARE(opts.enablePortScan, true);
+    QCOMPARE(opts.enableShares, true);
+    QCOMPARE(opts.enableOuiLookup, true);
+    QCOMPARE(opts.enableSnmp, true);
+    QCOMPARE(opts.enableIpv6, true);
+    QCOMPARE(opts.enableNotifications, true);
     QCOMPARE(opts.persistScanResults, true);
 
     opts.applySpeedLevel(1);
@@ -588,8 +612,10 @@ void TestOpenIPScanner::testScanOptionsSaveLoad()
 
     opts.maxThreads = 32;
     opts.ports = {22, 80, 443};
-    opts.enableShares = true;
-    opts.enableSnmp = true;
+    opts.enableShares = false;
+    opts.enableSnmp = false;
+    opts.enableIpv6 = false;
+    opts.enableNotifications = false;
     opts.persistScanResults = false;
     opts.save(settings);
     settings.sync();
@@ -598,8 +624,10 @@ void TestOpenIPScanner::testScanOptionsSaveLoad()
     loaded.load(settings);
     QCOMPARE(loaded.maxThreads, 32);
     QCOMPARE(loaded.ports, QVector<quint16>({22, 80, 443}));
-    QCOMPARE(loaded.enableShares, true);
-    QCOMPARE(loaded.enableSnmp, true);
+    QCOMPARE(loaded.enableShares, false);
+    QCOMPARE(loaded.enableSnmp, false);
+    QCOMPARE(loaded.enableIpv6, false);
+    QCOMPARE(loaded.enableNotifications, false);
     QCOMPARE(loaded.persistScanResults, false);
 
     // Clamping out-of-range values
@@ -1074,6 +1102,196 @@ void TestOpenIPScanner::testLinuxDesktopIconIntegration()
         QCOMPARE(AppIcons::ensureLinuxDesktopIconIntegration(cfg), canonicalId);
         QVERIFY(!QFileInfo::exists(helperDesktop));
     }
+}
+
+void TestOpenIPScanner::testDesktopNotifierLogic()
+{
+    auto makeHost = [](const QString &ip, HostStatus status, const QString &name = QString(), const QString &vendor = QString()) {
+        HostInfo h;
+        h.ip = ipFromString(ip);
+        h.status = status;
+        h.hostName = name;
+        h.vendor = vendor;
+        return h;
+    };
+
+    // 1. Label formatting
+    QCOMPARE(DesktopNotifier::formatDeviceLabel(makeHost(QStringLiteral("192.168.1.10"), HostStatus::Alive, QStringLiteral("nas.local"))),
+             QStringLiteral("nas.local (192.168.1.10)"));
+    QCOMPARE(DesktopNotifier::formatDeviceLabel(makeHost(QStringLiteral("192.168.1.11"), HostStatus::Alive, QStringLiteral("192.168.1.11"), QStringLiteral("Apple"))),
+             QStringLiteral("192.168.1.11 (Apple)"));
+    QCOMPARE(DesktopNotifier::formatDeviceLabel(makeHost(QStringLiteral("192.168.1.12"), HostStatus::Alive)),
+             QStringLiteral("192.168.1.12"));
+
+    DesktopNotifier notifier;
+    notifier.setSystemDeliveryEnabled(false);
+    notifier.setCoalesceDelayMs(0);
+
+    QSignalSpy spy(&notifier, &DesktopNotifier::notificationDispatched);
+    QVERIFY(spy.isValid());
+
+    const QString rangeA = QStringLiteral("192.168.1.1-254");
+    const HostInfo host1 = makeHost(QStringLiteral("192.168.1.10"), HostStatus::Alive, QStringLiteral("router.local"));
+    const HostInfo host2 = makeHost(QStringLiteral("192.168.1.20"), HostStatus::Alive, QStringLiteral("phone.local"));
+    const HostInfo host3 = makeHost(QStringLiteral("192.168.1.30"), HostStatus::Alive, QStringLiteral("laptop.local"));
+    const HostInfo hostDead = makeHost(QStringLiteral("192.168.1.99"), HostStatus::Dead, QStringLiteral("dead.local"));
+
+    // 2. Initial pass must never notify even when minimized
+    notifier.onScanRangeStarted(rangeA);
+    notifier.onHostDiscovered(host1, true);
+    notifier.onHostDiscovered(hostDead, true);
+    QCOMPARE(spy.count(), 0);
+
+    // 3. Complete initial pass; already-known hosts must not notify
+    notifier.onInitialPassCompleted({host1, hostDead});
+    notifier.onHostDiscovered(host1, true);
+    notifier.onHostDiscovered(hostDead, true);
+    QCOMPARE(spy.count(), 0);
+
+    // 4. New host while NOT minimized must not notify (and becomes known)
+    notifier.onHostDiscovered(host2, false);
+    QCOMPARE(spy.count(), 0);
+    notifier.onHostDiscovered(host2, true);
+    QCOMPARE(spy.count(), 0);
+
+    // 5. New host while minimized notifies once with channel title and device name
+    notifier.onHostDiscovered(host3, true);
+    QCOMPARE(spy.count(), 1);
+    QCOMPARE(spy.at(0).at(0).toString(), QStringLiteral("Device Found"));
+    QCOMPARE(spy.at(0).at(1).toString(), QStringLiteral("New device: laptop.local (192.168.1.30)"));
+
+    // Duplicate discovery must not notify again
+    notifier.onHostDiscovered(host3, true);
+    QCOMPARE(spy.count(), 1);
+
+    // 6. Burst coalescing for 2 devices and 4 devices
+    {
+        const QPair<QString, QString> p2 = DesktopNotifier::formatNotification({
+            makeHost(QStringLiteral("10.0.0.1"), HostStatus::Alive, QStringLiteral("a.local")),
+            makeHost(QStringLiteral("10.0.0.2"), HostStatus::Alive, QStringLiteral("b.local"))
+        });
+        QCOMPARE(p2.first, QStringLiteral("Device Found (2)"));
+        QCOMPARE(p2.second, QStringLiteral("2 new devices: a.local (10.0.0.1), b.local (10.0.0.2)"));
+
+        const QPair<QString, QString> p4 = DesktopNotifier::formatNotification({
+            makeHost(QStringLiteral("10.0.0.1"), HostStatus::Alive, QStringLiteral("a.local")),
+            makeHost(QStringLiteral("10.0.0.2"), HostStatus::Alive, QStringLiteral("b.local")),
+            makeHost(QStringLiteral("10.0.0.3"), HostStatus::Alive, QStringLiteral("c.local")),
+            makeHost(QStringLiteral("10.0.0.4"), HostStatus::Alive, QStringLiteral("d.local"))
+        });
+        QCOMPARE(p4.first, QStringLiteral("Device Found (4)"));
+        QCOMPARE(p4.second, QStringLiteral("4 new devices: a.local (10.0.0.1), b.local (10.0.0.2) and 2 more"));
+    }
+
+    // 7. Restoring window cancels pending coalesced notifications
+    notifier.setCoalesceDelayMs(500);
+    notifier.onHostDiscovered(makeHost(QStringLiteral("192.168.1.40"), HostStatus::Alive, QStringLiteral("tv.local")), true);
+    notifier.onWindowRestored();
+    QTest::qWait(600);
+    QCOMPARE(spy.count(), 1);
+
+    // 8. Changing range resets baseline
+    notifier.setCoalesceDelayMs(0);
+    notifier.onScanRangeStarted(QStringLiteral("10.0.0.1-254"));
+    notifier.onHostDiscovered(makeHost(QStringLiteral("10.0.0.5"), HostStatus::Alive, QStringLiteral("srv.local")), true);
+    QCOMPARE(spy.count(), 1);
+    notifier.onInitialPassCompleted({makeHost(QStringLiteral("10.0.0.5"), HostStatus::Alive, QStringLiteral("srv.local"))});
+    notifier.onHostDiscovered(makeHost(QStringLiteral("10.0.0.6"), HostStatus::Alive, QStringLiteral("pc.local")), true);
+    QCOMPARE(spy.count(), 2);
+
+    // 9. Clearing results resets baseline
+    notifier.onResultsCleared();
+    notifier.onHostDiscovered(makeHost(QStringLiteral("10.0.0.7"), HostStatus::Alive, QStringLiteral("cam.local")), true);
+    QCOMPARE(spy.count(), 2);
+
+    // 10. Disabling notifications suppresses dispatch
+    notifier.onInitialPassCompleted({});
+    notifier.setEnabled(false);
+    QVERIFY(!notifier.isEnabled());
+    notifier.onHostDiscovered(makeHost(QStringLiteral("10.0.0.8"), HostStatus::Alive, QStringLiteral("muted.local")), true);
+    QCOMPARE(spy.count(), 2);
+}
+
+void TestOpenIPScanner::testIpv6ResolverAndUi()
+{
+    // Normalization & filtering
+    QCOMPARE(Ipv6Resolver::normalizeIpv6(QStringLiteral("2001:0db8:0000:0000::0001")),
+             QStringLiteral("2001:db8::1"));
+    QCOMPARE(Ipv6Resolver::normalizeIpv6(QStringLiteral("fe80::1234%eth0")),
+             QStringLiteral("fe80::1234"));
+    QCOMPARE(Ipv6Resolver::normalizeIpv6(QStringLiteral("fe80::abcd%12")),
+             QStringLiteral("fe80::abcd"));
+    QCOMPARE(Ipv6Resolver::normalizeIpv6(QStringLiteral("[2001:db8::9]")),
+             QStringLiteral("2001:db8::9"));
+    QVERIFY(Ipv6Resolver::normalizeIpv6(QStringLiteral("::1")).isEmpty());
+    QVERIFY(Ipv6Resolver::normalizeIpv6(QStringLiteral("::")).isEmpty());
+    QVERIFY(Ipv6Resolver::normalizeIpv6(QStringLiteral("ff02::1")).isEmpty());
+    QVERIFY(Ipv6Resolver::normalizeIpv6(QStringLiteral("::ffff:192.168.1.1")).isEmpty());
+    QVERIFY(Ipv6Resolver::normalizeIpv6(QStringLiteral("192.168.1.1")).isEmpty());
+    QVERIFY(Ipv6Resolver::normalizeIpv6(QStringLiteral("not-an-ip")).isEmpty());
+
+    // Ranking & deduplication: GUA > ULA > Link-Local
+    const QStringList candidates = {
+        QStringLiteral("fe80::1%eth0"),
+        QStringLiteral("fd12:3456:789a::2"),
+        QStringLiteral("2001:0DB8::1"),
+        QStringLiteral("2001:db8::1"),
+        QStringLiteral("::1"),
+        QStringLiteral("ff02::1")
+    };
+    const QStringList ranked = Ipv6Resolver::rankAndDeduplicate(candidates);
+    QCOMPARE(ranked, QStringList({QStringLiteral("2001:db8::1"),
+                                  QStringLiteral("fd12:3456:789a::2"),
+                                  QStringLiteral("fe80::1")}));
+    QCOMPARE(Ipv6Resolver::selectBestIpv6(candidates), QStringLiteral("2001:db8::1"));
+
+    // Linux `ip -6 neigh show` parser
+    const QByteArray sampleNeigh =
+        "2001:db8::10 dev eth0 lladdr aa:bb:cc:dd:ee:01 REACHABLE\n"
+        "fe80::10 dev eth0 lladdr AA:BB:CC:DD:EE:01 STALE\n"
+        "fe80::bad dev eth0 lladdr 11:22:33:44:55:66 FAILED\n"
+        "fe80::inc dev eth0 INCOMPLETE\n"
+        "ff02::1 dev eth0 lladdr 33:33:00:00:00:01 NOARP\n"
+        "fd00::5 dev wlan0 lladdr 00:11:22:33:44:55 DELAY\n";
+    const QHash<QString, QStringList> parsed = Ipv6Resolver::parseLinuxIpNeighOutput(sampleNeigh);
+    QVERIFY(!parsed.contains(QStringLiteral("11:22:33:44:55:66")));
+    QVERIFY(!parsed.contains(QStringLiteral("33:33:00:00:00:01")));
+    QCOMPARE(parsed.value(QStringLiteral("AA:BB:CC:DD:EE:01")),
+             QStringList({QStringLiteral("2001:db8::10"), QStringLiteral("fe80::10")}));
+    QCOMPARE(parsed.value(QStringLiteral("00:11:22:33:44:55")),
+             QStringList({QStringLiteral("fd00::5")}));
+
+    // HostInfo JSON round-trip
+    HostInfo h;
+    h.ip = ipFromString(QStringLiteral("192.168.1.50"));
+    h.status = HostStatus::Alive;
+    h.hostName = QStringLiteral("nas.local");
+    h.mac = QStringLiteral("AA:BB:CC:DD:EE:01");
+    h.ipv6Addresses = {QStringLiteral("2001:db8::50"), QStringLiteral("fe80::50")};
+    h.ipv6 = QStringLiteral("2001:db8::50");
+    const HostInfo roundTripped = HostInfo::fromJson(h.toJson());
+    QCOMPARE(roundTripped.ipv6, QStringLiteral("2001:db8::50"));
+    QCOMPARE(roundTripped.ipv6Addresses, h.ipv6Addresses);
+
+    // ResultsModel column ordering & tooltip
+    QCOMPARE(static_cast<int>(ResultsModel::ColIpv6), static_cast<int>(ResultsModel::ColMac) + 1);
+    ResultsModel model;
+    model.addOrUpdateHost(h);
+    const QModelIndex v6Idx = model.index(0, ResultsModel::ColIpv6);
+    QCOMPARE(model.data(v6Idx, Qt::DisplayRole).toString(), QStringLiteral("2001:db8::50"));
+    QCOMPARE(model.data(v6Idx, Qt::ToolTipRole).toString(), QStringLiteral("2001:db8::50\nfe80::50"));
+    QCOMPARE(model.headerData(ResultsModel::ColIpv6, Qt::Horizontal, Qt::DisplayRole).toString(),
+             QStringLiteral("IPv6 Address"));
+
+    // HostFilterProxy searches primary & secondary IPv6 addresses
+    HostFilterProxy proxy;
+    proxy.setSourceModel(&model);
+    proxy.setSearchText(QStringLiteral("2001:db8::50"));
+    QCOMPARE(proxy.rowCount(), 1);
+    proxy.setSearchText(QStringLiteral("fe80::50"));
+    QCOMPARE(proxy.rowCount(), 1);
+    proxy.setSearchText(QStringLiteral("fe80::ffff"));
+    QCOMPARE(proxy.rowCount(), 0);
 }
 
 QTEST_MAIN(TestOpenIPScanner)

@@ -88,6 +88,7 @@ QVariant ResultsModel::headerData(int section, Qt::Orientation orientation, int 
         case ColIp:           return QStringLiteral("IP");
         case ColManufacturer: return tr("Manufacturer");
         case ColMac:          return tr("MAC Address");
+        case ColIpv6:         return tr("IPv6 Address");
         case ColComments:     return tr("Comments");
         default: break;
         }
@@ -155,6 +156,8 @@ QVariant ResultsModel::data(const QModelIndex &index, int role) const
                 return h.vendor;
             case ColMac:
                 return h.mac;
+            case ColIpv6:
+                return h.ipv6;
             case ColComments: {
                 QString comment = h.comment;
                 if (comment.isEmpty())
@@ -187,6 +190,8 @@ QVariant ResultsModel::data(const QModelIndex &index, int role) const
             parts << QStringLiteral("%1 (%2)").arg(h.displayName(), h.ipString());
             if (!h.mac.isEmpty())
                 parts << QStringLiteral("MAC: %1").arg(h.mac);
+            if (!h.ipv6.isEmpty())
+                parts << QStringLiteral("IPv6: %1").arg(h.ipv6);
             if (!h.vendor.isEmpty()) {
                 const QString vendorStr = (h.vendor == QLatin1String("Private / Randomized MAC"))
                     ? tr("Private / Randomized MAC")
@@ -197,10 +202,14 @@ QVariant ResultsModel::data(const QModelIndex &index, int role) const
         }
 
         if (role == Qt::ToolTipRole) {
+            if (index.column() == ColIpv6 && !h.ipv6Addresses.isEmpty())
+                return h.ipv6Addresses.join(QLatin1Char('\n'));
             QString tip = QStringLiteral("<b>%1</b> (%2)<br>")
                               .arg(h.displayName().toHtmlEscaped(), h.ipString().toHtmlEscaped());
             if (!h.mac.isEmpty())
                 tip += QStringLiteral("MAC: %1<br>").arg(h.mac.toHtmlEscaped());
+            if (!h.ipv6.isEmpty())
+                tip += QStringLiteral("IPv6: %1<br>").arg(h.ipv6.toHtmlEscaped());
             if (!h.vendor.isEmpty()) {
                 const QString vendorStr = (h.vendor == QLatin1String("Private / Randomized MAC"))
                     ? tr("Private / Randomized MAC")
@@ -339,6 +348,9 @@ void ResultsModel::addOrUpdateHost(const HostInfo &host)
         keepPrevIfEmpty(merged.workgroup, prev.workgroup);
         keepPrevIfEmpty(merged.mdnsName, prev.mdnsName);
         keepPrevIfEmpty(merged.mac, prev.mac);
+        keepPrevIfEmpty(merged.ipv6, prev.ipv6);
+        if (merged.ipv6Addresses.isEmpty() && !prev.ipv6Addresses.isEmpty())
+            merged.ipv6Addresses = prev.ipv6Addresses;
         keepPrevIfEmpty(merged.vendor, prev.vendor);
         keepPrevIfEmpty(merged.comment, prev.comment);
 

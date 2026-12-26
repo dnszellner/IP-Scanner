@@ -18,9 +18,11 @@ struct ScanOptions
     bool enableNetBios = true;
     bool enableMdns = true;
     bool enablePortScan = true;
-    bool enableShares = false;
+    bool enableShares = true;
     bool enableOuiLookup = true;
-    bool enableSnmp = false;
+    bool enableSnmp = true;
+    bool enableIpv6 = true;
+    bool enableNotifications = true;
     bool persistScanResults = true;
 
     QVector<quint16> ports;

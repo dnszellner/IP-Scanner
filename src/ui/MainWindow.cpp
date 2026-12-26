@@ -2,6 +2,7 @@
 #include "MainWindow.h"
 #include "AppIcons.h"
 #include "CommentStore.h"
+#include "DesktopNotifier.h"
 #include "Exporter.h"
 #include "LanguageManager.h"
 #include "Launcher.h"
@@ -53,7 +54,8 @@ void configureHostTree(QTreeView *tree, HostFilterProxy *proxy)
     header->resizeSection(ResultsModel::ColName, 200);
     header->resizeSection(ResultsModel::ColIp, 140);
     header->resizeSection(ResultsModel::ColManufacturer, 220);
-    header->resizeSection(ResultsModel::ColMac, 160);
+    header->resizeSection(ResultsModel::ColMac, 150);
+    header->resizeSection(ResultsModel::ColIpv6, 200);
     header->resizeSection(ResultsModel::ColComments, 180);
 
     tree->sortByColumn(ResultsModel::ColIp, Qt::AscendingOrder);
@@ -117,14 +119,23 @@ MainWindow::MainWindow(QWidget *parent)
     const QByteArray geom = settings.value(QStringLiteral("Window/geometry")).toByteArray();
     if (!geom.isEmpty())
         restoreGeometry(geom);
-    const QByteArray resHeader = settings.value(QStringLiteral("Window/resultsHeaderState")).toByteArray();
+    const QByteArray resHeader = settings.value(QStringLiteral("Window/resultsHeaderStateV2")).toByteArray();
     if (!resHeader.isEmpty() && m_resultsTree && m_resultsTree->header())
         m_resultsTree->header()->restoreState(resHeader);
-    const QByteArray favHeader = settings.value(QStringLiteral("Window/favoritesHeaderState")).toByteArray();
+    const QByteArray favHeader = settings.value(QStringLiteral("Window/favoritesHeaderStateV2")).toByteArray();
     if (!favHeader.isEmpty() && m_favoritesTree && m_favoritesTree->header())
         m_favoritesTree->header()->restoreState(favHeader);
 
     updateAccessibleTexts();
+
+    m_notifier = new DesktopNotifier(this);
+    m_notifier->setEnabled(m_options.enableNotifications);
+    connect(m_notifier, &DesktopNotifier::activateRequested, this, [this]() {
+        if (isMinimized())
+            showNormal();
+        raise();
+        activateWindow();
+    });
 
     // Scanner signals
     connect(&m_scanner, &Scanner::scanStarted, this, &MainWindow::onScanStarted);
@@ -154,9 +165,9 @@ MainWindow::~MainWindow()
     QSettings settings;
     settings.setValue(QStringLiteral("Window/geometry"), saveGeometry());
     if (m_resultsTree && m_resultsTree->header())
-        settings.setValue(QStringLiteral("Window/resultsHeaderState"), m_resultsTree->header()->saveState());
+        settings.setValue(QStringLiteral("Window/resultsHeaderStateV2"), m_resultsTree->header()->saveState());
     if (m_favoritesTree && m_favoritesTree->header())
-        settings.setValue(QStringLiteral("Window/favoritesHeaderState"), m_favoritesTree->header()->saveState());
+        settings.setValue(QStringLiteral("Window/favoritesHeaderStateV2"), m_favoritesTree->header()->saveState());
     m_options.save(settings);
     settings.sync();
 }
@@ -379,7 +390,7 @@ void MainWindow::setupToolBar()
 
     // Live search filter
     m_searchEdit = new QLineEdit(this);
-    m_searchEdit->setPlaceholderText(tr("Search (IP, Name, MAC, Vendor)..."));
+    m_searchEdit->setPlaceholderText(tr("Search (IP, IPv6, Name, MAC, Vendor)..."));
     m_searchEdit->setFixedWidth(200);
     m_searchEdit->setClearButtonEnabled(true);
     connect(m_searchEdit, &QLineEdit::textChanged, this, &MainWindow::onSearchTextChanged);
@@ -440,8 +451,8 @@ void MainWindow::updateAccessibleTexts()
     }
     if (m_searchEdit) {
         m_searchEdit->setAccessibleName(tr("Search Hosts"));
-        m_searchEdit->setAccessibleDescription(tr("Filter results by IP, name, MAC, vendor, or comment"));
-        m_searchEdit->setToolTip(tr("Filter results by IP, name, MAC, vendor, or comment (Ctrl+F)"));
+        m_searchEdit->setAccessibleDescription(tr("Filter results by IP, IPv6, name, MAC, vendor, or comment"));
+        m_searchEdit->setToolTip(tr("Filter results by IP, IPv6, name, MAC, vendor, or comment (Ctrl+F)"));
     }
     if (m_statusFilterCombo) {
         m_statusFilterCombo->setAccessibleName(tr("Host Status Filter"));
@@ -489,7 +500,7 @@ void MainWindow::retranslateUi()
     if (m_toolBar)
         m_toolBar->setWindowTitle(tr("Main Toolbar"));
     if (m_searchEdit)
-        m_searchEdit->setPlaceholderText(tr("Search (IP, Name, MAC, Vendor)..."));
+        m_searchEdit->setPlaceholderText(tr("Search (IP, IPv6, Name, MAC, Vendor)..."));
     if (m_statusFilterCombo) {
         m_statusFilterCombo->setItemText(0, tr("Show All"));
         m_statusFilterCombo->setItemText(1, tr("Alive Only"));
@@ -520,6 +531,14 @@ void MainWindow::resizeEvent(QResizeEvent *event)
 {
     QMainWindow::resizeEvent(event);
     updateToolbarOverflow();
+}
+
+void MainWindow::changeEvent(QEvent *event)
+{
+    QMainWindow::changeEvent(event);
+    if (event->type() == QEvent::WindowStateChange && !isMinimized() && m_notifier) {
+        m_notifier->onWindowRestored();
+    }
 }
 
 void MainWindow::showEvent(QShowEvent *event)
@@ -903,6 +922,8 @@ void MainWindow::onScanClicked()
     m_progressBar->setValue(0);
     m_progressBar->setVisible(true);
 
+    if (m_notifier)
+        m_notifier->onScanRangeStarted(rangeText);
     m_scanner.startScan(ranges, m_options);
 
     const bool scanning = m_scanner.isScanning();
@@ -960,6 +981,9 @@ void MainWindow::onHostDiscovered(const HostInfo &host)
     m_resultsModel->addOrUpdateHost(enriched);
     updateCounters();
 
+    if (m_notifier)
+        m_notifier->onHostDiscovered(enriched, isMinimized());
+
     if (CommentStore::instance().isFavorite(enriched.ip)) {
         const int row = m_resultsModel->rowForIp(enriched.ip);
         const HostInfo merged = (row >= 0) ? m_resultsModel->hostAt(m_resultsModel->index(row, 0)) : enriched;
@@ -994,6 +1018,8 @@ void MainWindow::onProgressChanged(int scanned, int total)
 
 void MainWindow::onScanCycleCompleted(int cycle)
 {
+    if (m_notifier)
+        m_notifier->onInitialPassCompleted(m_resultsModel->allHosts());
     updateCounters();
     saveCachedResults();
     if (m_scanner.isContinuous() && !m_scanner.isPaused()) {
@@ -1016,6 +1042,8 @@ void MainWindow::onScanFinished()
     updateAccessibleTexts();
     updateToolbarOverflow();
 
+    if (m_notifier)
+        m_notifier->onInitialPassCompleted(m_resultsModel->allHosts());
     updateCounters();
     saveCachedResults();
     m_statusLabel->setText(tr("Scan complete. %1 hosts alive.").arg(m_resultsModel->aliveCount()));
@@ -1084,6 +1112,8 @@ void MainWindow::onClearResults()
 {
     m_resultsModel->clear();
     CommentStore::instance().clearCachedHosts();
+    if (m_notifier)
+        m_notifier->onResultsCleared();
     updateCounters();
     m_statusLabel->setText(tr("Results cleared"));
 }
@@ -1097,6 +1127,8 @@ void MainWindow::onOptionsClicked()
         m_options.save(settings);
         dlg.remoteClientPreferences().save(settings);
         settings.sync();
+        if (m_notifier)
+            m_notifier->setEnabled(m_options.enableNotifications);
         if (!m_options.persistScanResults)
             CommentStore::instance().clearCachedHosts();
     }
@@ -1288,6 +1320,7 @@ void MainWindow::onTreeContextMenu(const QPoint &pos)
     addCopyColumnAction(copyMenu, AppIcons::hostLocal(), tr("Copy &IP"), ResultsModel::ColIp);
     addCopyColumnAction(copyMenu, AppIcons::router(), tr("Copy &Manufacturer"), ResultsModel::ColManufacturer);
     addCopyColumnAction(copyMenu, AppIcons::network(), tr("Copy &MAC Address"), ResultsModel::ColMac);
+    addCopyColumnAction(copyMenu, AppIcons::hostLocal(), tr("Copy IPv&6 Address"), ResultsModel::ColIpv6);
     addCopyColumnAction(copyMenu, AppIcons::comment(), tr("Copy &Comments"), ResultsModel::ColComments);
     copyMenu->addSeparator();
     copyMenu->addAction(AppIcons::results(), tr("Copy &All Details"), this, &MainWindow::onCopyAll);
@@ -1423,6 +1456,9 @@ void MainWindow::onCopyAll()
 
     QString s = tr("IP: %1\nName: %2\nStatus: %3\nMAC: %4\nVendor: %5\nUser: %6\nWorkgroup: %7\n")
         .arg(h.ipString(), h.displayName(), statusStr, h.mac, h.vendor, h.netbiosUser, h.workgroup);
+
+    if (!h.ipv6.isEmpty())
+        s += QStringLiteral("IPv6: %1\n").arg(h.ipv6);
 
     QString comment = h.comment;
     if (comment.isEmpty())

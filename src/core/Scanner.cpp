@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "Scanner.h"
 #include "HostProber.h"
+#include "Ipv6Resolver.h"
 #include "NetworkInfo.h"
 #include "OuiDatabase.h"
 
@@ -189,6 +190,9 @@ void Scanner::launchCycle()
 
     const int workerThreads = qMax(1, m_options.maxThreads);
     m_threadPool.setMaxThreadCount(workerThreads);
+
+    if (m_options.enableIpv6)
+        Ipv6Resolver::invalidateCache();
 
     const uint64_t currentId = ++m_scanId;
     ++m_cycleCount;
