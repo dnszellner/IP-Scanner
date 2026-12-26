@@ -49,6 +49,7 @@ private slots:
     void testScanOptionsSaveLoad();
     void testRemoteClientPreferencesSaveLoad();
     void testRemoteClientDiscoveryAndArgs();
+    void testLinuxLauncherHelpers();
 };
 
 void TestOpenIPScanner::initTestCase()
@@ -806,6 +807,167 @@ void TestOpenIPScanner::testRemoteClientDiscoveryAndArgs()
                                             2200,
                                             QString()),
              QStringList({QStringLiteral("-p"), QStringLiteral("2200"), QStringLiteral("10.20.30.40"), QStringLiteral("ssh://10.20.30.40:2200")}));
+}
+
+void TestOpenIPScanner::testLinuxLauncherHelpers()
+{
+    // 1. sanitizeLinuxChildEnvironment: OIS_ENV_SAVED=1 restoration mode
+    {
+        QProcessEnvironment env;
+        env.insert(QStringLiteral("OIS_ENV_SAVED"), QStringLiteral("1"));
+        env.insert(QStringLiteral("OIS_BUNDLE_DIR"), QStringLiteral("/tmp/.mount_OpenIP"));
+        env.insert(QStringLiteral("APPDIR"), QStringLiteral("/tmp/.mount_OpenIP"));
+        env.insert(QStringLiteral("APPIMAGE"), QStringLiteral("/home/user/OpenIPScanner.AppImage"));
+        env.insert(QStringLiteral("OWD"), QStringLiteral("/home/user"));
+        env.insert(QStringLiteral("OIS_ORIG_PATH"), QStringLiteral("/usr/local/bin:/usr/bin:/bin"));
+        env.insert(QStringLiteral("PATH"), QStringLiteral("/tmp/.mount_OpenIP/usr/bin:/usr/local/bin:/usr/bin:/bin"));
+        env.insert(QStringLiteral("OIS_ORIG_LD_LIBRARY_PATH"), QStringLiteral("/opt/custom/lib"));
+        env.insert(QStringLiteral("LD_LIBRARY_PATH"), QStringLiteral("/tmp/.mount_OpenIP/usr/lib:/opt/custom/lib"));
+        env.insert(QStringLiteral("OIS_ORIG_XDG_DATA_DIRS"), QStringLiteral("/usr/local/share:/usr/share"));
+        env.insert(QStringLiteral("XDG_DATA_DIRS"), QStringLiteral("/tmp/.mount_OpenIP/usr/share:/usr/local/share:/usr/share"));
+        env.insert(QStringLiteral("QT_PLUGIN_PATH"), QStringLiteral("/tmp/.mount_OpenIP/usr/plugins"));
+        env.insert(QStringLiteral("QT_QPA_PLATFORM_PLUGIN_PATH"), QStringLiteral("/tmp/.mount_OpenIP/usr/plugins/platforms"));
+        env.insert(QStringLiteral("QT_QPA_PLATFORM"), QStringLiteral("xcb"));
+        env.insert(QStringLiteral("DISPLAY"), QStringLiteral(":0"));
+
+        const QProcessEnvironment clean = Launcher::sanitizeLinuxChildEnvironment(env);
+        QCOMPARE(clean.value(QStringLiteral("PATH")), QStringLiteral("/usr/local/bin:/usr/bin:/bin"));
+        QCOMPARE(clean.value(QStringLiteral("LD_LIBRARY_PATH")), QStringLiteral("/opt/custom/lib"));
+        QCOMPARE(clean.value(QStringLiteral("XDG_DATA_DIRS")), QStringLiteral("/usr/local/share:/usr/share"));
+        QCOMPARE(clean.value(QStringLiteral("DISPLAY")), QStringLiteral(":0"));
+        QVERIFY(!clean.contains(QStringLiteral("QT_PLUGIN_PATH")));
+        QVERIFY(!clean.contains(QStringLiteral("QT_QPA_PLATFORM_PLUGIN_PATH")));
+        QVERIFY(!clean.contains(QStringLiteral("QT_QPA_PLATFORM")));
+        QVERIFY(!clean.contains(QStringLiteral("OIS_ENV_SAVED")));
+        QVERIFY(!clean.contains(QStringLiteral("OIS_BUNDLE_DIR")));
+        QVERIFY(!clean.contains(QStringLiteral("OIS_ORIG_PATH")));
+        QVERIFY(!clean.contains(QStringLiteral("OIS_ORIG_LD_LIBRARY_PATH")));
+        QVERIFY(!clean.contains(QStringLiteral("OIS_ORIG_XDG_DATA_DIRS")));
+        QVERIFY(!clean.contains(QStringLiteral("APPIMAGE")));
+        QVERIFY(!clean.contains(QStringLiteral("APPDIR")));
+        QVERIFY(!clean.contains(QStringLiteral("OWD")));
+    }
+
+    // 2. sanitizeLinuxChildEnvironment: Flatpak scenario (OIS_ENV_SAVED=1 without OIS_ORIG_PATH / OIS_ORIG_XDG_DATA_DIRS)
+    {
+        QProcessEnvironment env;
+        env.insert(QStringLiteral("OIS_ENV_SAVED"), QStringLiteral("1"));
+        env.insert(QStringLiteral("OIS_BUNDLE_DIR"), QStringLiteral("/app"));
+        env.insert(QStringLiteral("PATH"), QStringLiteral("/app/bin:/usr/bin:/bin"));
+        env.insert(QStringLiteral("XDG_DATA_DIRS"), QStringLiteral("/app/share:/usr/local/share:/usr/share"));
+        env.insert(QStringLiteral("LD_LIBRARY_PATH"), QStringLiteral("/app/lib:/usr/lib"));
+        env.insert(QStringLiteral("QT_PLUGIN_PATH"), QStringLiteral("/app/plugins"));
+        env.insert(QStringLiteral("QT_QPA_PLATFORM_PLUGIN_PATH"), QStringLiteral("/app/plugins/platforms"));
+
+        const QProcessEnvironment clean = Launcher::sanitizeLinuxChildEnvironment(env);
+        QCOMPARE(clean.value(QStringLiteral("PATH")), QStringLiteral("/usr/bin:/bin"));
+        QCOMPARE(clean.value(QStringLiteral("XDG_DATA_DIRS")), QStringLiteral("/usr/local/share:/usr/share"));
+        QVERIFY(!clean.contains(QStringLiteral("LD_LIBRARY_PATH")));
+        QVERIFY(!clean.contains(QStringLiteral("QT_PLUGIN_PATH")));
+        QVERIFY(!clean.contains(QStringLiteral("QT_QPA_PLATFORM_PLUGIN_PATH")));
+        QVERIFY(!clean.contains(QStringLiteral("OIS_ENV_SAVED")));
+    }
+
+    // 3. sanitizeLinuxChildEnvironment: defensive mode without OIS_ENV_SAVED
+    {
+        QProcessEnvironment env;
+        env.insert(QStringLiteral("LD_LIBRARY_PATH"),
+                   QStringLiteral("/tmp/.mount_OpenIP/usr/lib:/app/lib:/tmp/openipscanner-appimage.xyz/usr/lib:/usr/local/lib"));
+        env.insert(QStringLiteral("QT_PLUGIN_PATH"), QStringLiteral("/app/plugins:/tmp/.mount_OpenIP/usr/plugins"));
+        env.insert(QStringLiteral("QT_QPA_PLATFORM_PLUGIN_PATH"), QStringLiteral("/app/plugins/platforms"));
+        env.insert(QStringLiteral("PATH"), QStringLiteral("/tmp/.mount_OpenIP/usr/bin:/usr/bin:/bin"));
+
+        const QProcessEnvironment clean = Launcher::sanitizeLinuxChildEnvironment(env);
+        QCOMPARE(clean.value(QStringLiteral("LD_LIBRARY_PATH")), QStringLiteral("/usr/local/lib"));
+        QCOMPARE(clean.value(QStringLiteral("PATH")), QStringLiteral("/usr/bin:/bin"));
+        QVERIFY(!clean.contains(QStringLiteral("QT_PLUGIN_PATH")));
+        QVERIFY(!clean.contains(QStringLiteral("QT_QPA_PLATFORM_PLUGIN_PATH")));
+
+        // Never drop PATH entirely if all entries matched bundle prefixes
+        QProcessEnvironment pathOnlyBundle;
+        pathOnlyBundle.insert(QStringLiteral("PATH"), QStringLiteral("/app/bin"));
+        const QProcessEnvironment kept = Launcher::sanitizeLinuxChildEnvironment(pathOnlyBundle);
+        QCOMPARE(kept.value(QStringLiteral("PATH")), QStringLiteral("/app/bin"));
+    }
+
+    // 4. buildLinuxTerminalArguments (including AppImage and Flatpak app IDs)
+    const QStringList cmd = {QStringLiteral("sh"), QStringLiteral("-c"), QStringLiteral("ping 10.0.0.1; echo 'done'")};
+    QCOMPARE(Launcher::buildLinuxTerminalArguments(QStringLiteral("xdg-terminal-exec"), {}, {}, cmd), cmd);
+    QCOMPARE(Launcher::buildLinuxTerminalArguments(QStringLiteral("kitty"), {}, {}, cmd), cmd);
+    QCOMPARE(Launcher::buildLinuxTerminalArguments(QStringLiteral("kitty-0.35.AppImage"), {}, {}, cmd), cmd);
+    QCOMPARE(Launcher::buildLinuxTerminalArguments(QStringLiteral("foot"), {}, {}, cmd), cmd);
+
+    for (const QString &t : {QStringLiteral("gnome-terminal"), QStringLiteral("kgx"),
+                             QStringLiteral("gnome-console"), QStringLiteral("ptyxis"),
+                             QStringLiteral("app.devsuite.Ptyxis"), QStringLiteral("org.gnome.Console")}) {
+        QStringList expected = {QStringLiteral("--")};
+        expected.append(cmd);
+        QCOMPARE(Launcher::buildLinuxTerminalArguments(t, {}, {}, cmd), expected);
+    }
+
+    for (const QString &t : {QStringLiteral("wezterm"), QStringLiteral("WezTerm-2024-x86_64.AppImage"),
+                             QStringLiteral("org.wezfurlong.wezterm")}) {
+        QStringList expected = {QStringLiteral("start"), QStringLiteral("--")};
+        expected.append(cmd);
+        QCOMPARE(Launcher::buildLinuxTerminalArguments(t, {}, {}, cmd), expected);
+    }
+
+    for (const QString &t : {QStringLiteral("xfce4-terminal"), QStringLiteral("mate-terminal"),
+                             QStringLiteral("terminator"), QStringLiteral("gnome-terminal.wrapper"),
+                             QStringLiteral("xfce4-terminal.wrapper"), QStringLiteral("mate-terminal.wrapper")}) {
+        QStringList expected = {QStringLiteral("-x")};
+        expected.append(cmd);
+        QCOMPARE(Launcher::buildLinuxTerminalArguments(t, {}, {}, cmd), expected);
+    }
+
+    const QString expectedJoined = QStringLiteral("'sh' '-c' 'ping 10.0.0.1; echo '\\''done'\\'''");
+    QCOMPARE(Launcher::buildLinuxTerminalArguments(QStringLiteral("tilix"), {}, {}, cmd),
+             QStringList({QStringLiteral("-e"), expectedJoined}));
+    QCOMPARE(Launcher::buildLinuxTerminalArguments(QStringLiteral("tilix.wrapper"), {}, {}, cmd),
+             QStringList({QStringLiteral("-e"), expectedJoined}));
+    QCOMPARE(Launcher::buildLinuxTerminalArguments(QStringLiteral("Tilix-1.9.AppImage"), {}, {}, cmd),
+             QStringList({QStringLiteral("-e"), expectedJoined}));
+    QCOMPARE(Launcher::buildLinuxTerminalArguments(QStringLiteral("blackbox"), {}, {}, cmd),
+             QStringList({QStringLiteral("-c"), expectedJoined}));
+    QCOMPARE(Launcher::buildLinuxTerminalArguments(QStringLiteral("blackbox-terminal"), {}, {}, cmd),
+             QStringList({QStringLiteral("-c"), expectedJoined}));
+    QCOMPARE(Launcher::buildLinuxTerminalArguments(QStringLiteral("com.raggesilver.BlackBox"), {}, {}, cmd),
+             QStringList({QStringLiteral("-c"), expectedJoined}));
+
+    for (const QString &t : {QStringLiteral("konsole"), QStringLiteral("org.kde.konsole"),
+                             QStringLiteral("alacritty"), QStringLiteral("ghostty"),
+                             QStringLiteral("xterm")}) {
+        QStringList expected = {QStringLiteral("-e")};
+        expected.append(cmd);
+        QCOMPARE(Launcher::buildLinuxTerminalArguments(t, {}, {}, cmd), expected);
+    }
+
+    {
+        QStringList expected = {QStringLiteral("--tab"), QStringLiteral("--run")};
+        expected.append(cmd);
+        QCOMPARE(Launcher::buildLinuxTerminalArguments(QStringLiteral("my-term"), {QStringLiteral("--tab")}, QStringLiteral("--run"), cmd),
+                 expected);
+    }
+    {
+        QStringList expected = {QStringLiteral("-e")};
+        expected.append(cmd);
+        QCOMPARE(Launcher::buildLinuxTerminalArguments(QStringLiteral("unknown-term"), {}, QString(), cmd), expected);
+    }
+
+    // 5. parseDesktopExecLine (including Snap, Flatpak --file-forwarding, and AppImage entries)
+    QCOMPARE(Launcher::parseDesktopExecLine(QStringLiteral("env FOO=1 BAR=baz /usr/bin/konsole --separate %u")),
+             QStringList({QStringLiteral("/usr/bin/konsole"), QStringLiteral("--separate")}));
+    QCOMPARE(Launcher::parseDesktopExecLine(QStringLiteral("env BAMF_DESKTOP_FILE_HINT=/var/lib/snapd/desktop/applications/remmina_remmina.desktop /snap/bin/remmina %U")),
+             QStringList({QStringLiteral("/snap/bin/remmina")}));
+    QCOMPARE(Launcher::parseDesktopExecLine(QStringLiteral("\"/opt/My Terminal/myterm\" --flag %F @@u @@")),
+             QStringList({QStringLiteral("/opt/My Terminal/myterm"), QStringLiteral("--flag")}));
+    QCOMPARE(Launcher::parseDesktopExecLine(QStringLiteral("\"/home/user/Applications/RealVNC-Viewer.AppImage\" %u")),
+             QStringList({QStringLiteral("/home/user/Applications/RealVNC-Viewer.AppImage")}));
+    QCOMPARE(Launcher::parseDesktopExecLine(QStringLiteral("/usr/bin/flatpak run --branch=stable --arch=x86_64 --file-forwarding org.remmina.Remmina @@u %U @@")),
+             QStringList({QStringLiteral("/usr/bin/flatpak"), QStringLiteral("run"),
+                          QStringLiteral("--branch=stable"), QStringLiteral("--arch=x86_64"),
+                          QStringLiteral("org.remmina.Remmina")}));
+    QCOMPARE(Launcher::parseDesktopExecLine(QString()), QStringList());
 }
 
 QTEST_MAIN(TestOpenIPScanner)

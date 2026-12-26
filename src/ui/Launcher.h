@@ -3,6 +3,7 @@
 
 #include "HostInfo.h"
 
+#include <QProcessEnvironment>
 #include <QSettings>
 #include <QString>
 #include <QStringList>
@@ -68,6 +69,13 @@ public:
                                             quint32 ip,
                                             quint16 port,
                                             const QString &user = QString());
+
+    static QProcessEnvironment sanitizeLinuxChildEnvironment(const QProcessEnvironment &env);
+    static QStringList buildLinuxTerminalArguments(const QString &terminalName,
+                                                   const QStringList &baseArgs,
+                                                   const QString &execArgHint,
+                                                   const QStringList &command);
+    static QStringList parseDesktopExecLine(const QString &execValue);
 
     static bool exploreShares(quint32 ip, const QString &shareName = QString());
     static bool openHttp(quint32 ip, quint16 port = 80);
