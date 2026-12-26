@@ -58,7 +58,8 @@ private:
     QSystemTrayIcon *m_trayIcon = nullptr;
     QTimer m_trayHideTimer;
 
-    quint32 m_lastNotificationId = 0;
+    QSet<quint32> m_activeFdoIds;
+    quint64 m_portalSeq = 0;
     bool m_portalConnected = false;
     bool m_fdoConnected = false;
 };

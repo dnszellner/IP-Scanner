@@ -10,9 +10,9 @@
 
 #if defined(Q_OS_LINUX) && !defined(Q_OS_ANDROID) && defined(OPENIPSCANNER_HAS_QT_DBUS)
 #include <QDBusConnection>
-#include <QDBusInterface>
 #include <QDBusMessage>
-#include <QDBusReply>
+#include <QDBusPendingCallWatcher>
+#include <QDBusPendingReply>
 #endif
 
 DesktopNotifier::DesktopNotifier(QObject *parent)
@@ -170,13 +170,13 @@ void DesktopNotifier::flushPending()
 void DesktopNotifier::onPortalActionInvoked(const QString &id, const QString &action, const QVariantList &parameter)
 {
     Q_UNUSED(parameter);
-    if (id == QLatin1String("device-found") && action == QLatin1String("activate"))
+    if (id.startsWith(QLatin1String("device-found-")) && action == QLatin1String("activate"))
         emit activateRequested();
 }
 
 void DesktopNotifier::onFreedesktopActionInvoked(uint id, const QString &actionKey)
 {
-    if (m_lastNotificationId != 0 && id == m_lastNotificationId && actionKey == QLatin1String("default"))
+    if (m_activeFdoIds.contains(id) && actionKey == QLatin1String("default"))
         emit activateRequested();
 }
 
@@ -209,53 +209,68 @@ void DesktopNotifier::dispatchNativeNotification(const QString &title, const QSt
                 QStringLiteral("/org/freedesktop/portal/desktop"),
                 QStringLiteral("org.freedesktop.portal.Notification"),
                 QStringLiteral("AddNotification"));
-            msg << QStringLiteral("device-found") << payload;
+            msg << QStringLiteral("device-found-%1").arg(++m_portalSeq) << payload;
 
-            const QDBusMessage reply = bus.call(msg, QDBus::Block, 2000);
-            if (reply.type() != QDBusMessage::ErrorMessage)
-                return;
-        } else {
-            if (!m_fdoConnected) {
-                m_fdoConnected = bus.connect(
-                    QStringLiteral("org.freedesktop.Notifications"),
-                    QStringLiteral("/org/freedesktop/Notifications"),
-                    QStringLiteral("org.freedesktop.Notifications"),
-                    QStringLiteral("ActionInvoked"),
-                    this,
-                    SLOT(onFreedesktopActionInvoked(uint, QString)));
-            }
+            QDBusPendingCall pending = bus.asyncCall(msg, 2000);
+            auto *watcher = new QDBusPendingCallWatcher(pending, this);
+            connect(watcher, &QDBusPendingCallWatcher::finished, this, [this, title, body](QDBusPendingCallWatcher *w) {
+                w->deleteLater();
+                const QDBusPendingReply<> reply(*w);
+                if (reply.isError())
+                    showTrayNotification(title, body);
+            });
+            return;
+        }
 
-            QVariantMap hints;
-            const QString desktopFile = QGuiApplication::desktopFileName();
-            if (!desktopFile.isEmpty())
-                hints.insert(QStringLiteral("desktop-entry"), desktopFile);
-            hints.insert(QStringLiteral("category"), QStringLiteral("device.added"));
-            hints.insert(QStringLiteral("x-kde-eventname"), QStringLiteral("deviceFound"));
-            hints.insert(QStringLiteral("x-kde-display-appname"), QStringLiteral("OpenIPScanner"));
-            hints.insert(QStringLiteral("urgency"), QVariant::fromValue<uchar>(1));
-
-            const QStringList actions = {QStringLiteral("default"), tr("Show OpenIPScanner")};
-
-            QDBusMessage msg = QDBusMessage::createMethodCall(
+        if (!m_fdoConnected) {
+            m_fdoConnected = bus.connect(
                 QStringLiteral("org.freedesktop.Notifications"),
                 QStringLiteral("/org/freedesktop/Notifications"),
                 QStringLiteral("org.freedesktop.Notifications"),
-                QStringLiteral("Notify"));
-            msg << QStringLiteral("OpenIPScanner")
-                << quint32(0)
-                << QStringLiteral("org.openipscanner.OpenIPScanner")
-                << title
-                << body
-                << actions
-                << hints
-                << -1;
-
-            const QDBusReply<uint> reply = bus.call(msg, QDBus::Block, 2000);
-            if (reply.isValid()) {
-                m_lastNotificationId = reply.value();
-                return;
-            }
+                QStringLiteral("ActionInvoked"),
+                this,
+                SLOT(onFreedesktopActionInvoked(uint, QString)));
         }
+
+        QVariantMap hints;
+        const QString desktopFile = QGuiApplication::desktopFileName();
+        if (!desktopFile.isEmpty())
+            hints.insert(QStringLiteral("desktop-entry"), desktopFile);
+        hints.insert(QStringLiteral("category"), QStringLiteral("device.added"));
+        hints.insert(QStringLiteral("x-kde-eventname"), QStringLiteral("deviceFound"));
+        hints.insert(QStringLiteral("x-kde-display-appname"), QStringLiteral("OpenIPScanner"));
+        hints.insert(QStringLiteral("urgency"), QVariant::fromValue<uchar>(1));
+
+        const QStringList actions = {QStringLiteral("default"), tr("Show OpenIPScanner")};
+
+        QDBusMessage msg = QDBusMessage::createMethodCall(
+            QStringLiteral("org.freedesktop.Notifications"),
+            QStringLiteral("/org/freedesktop/Notifications"),
+            QStringLiteral("org.freedesktop.Notifications"),
+            QStringLiteral("Notify"));
+        msg << QStringLiteral("OpenIPScanner")
+            << quint32(0)
+            << QStringLiteral("org.openipscanner.OpenIPScanner")
+            << title
+            << body
+            << actions
+            << hints
+            << -1;
+
+        QDBusPendingCall pending = bus.asyncCall(msg, 2000);
+        auto *watcher = new QDBusPendingCallWatcher(pending, this);
+        connect(watcher, &QDBusPendingCallWatcher::finished, this, [this, title, body](QDBusPendingCallWatcher *w) {
+            w->deleteLater();
+            const QDBusPendingReply<uint> reply(*w);
+            if (reply.isValid()) {
+                if (m_activeFdoIds.size() > 64)
+                    m_activeFdoIds.clear();
+                m_activeFdoIds.insert(reply.value());
+            } else {
+                showTrayNotification(title, body);
+            }
+        });
+        return;
     }
 #endif
     showTrayNotification(title, body);

@@ -177,28 +177,28 @@ public:
         if (isLinuxNativeMode() && !isBreezeBase()) {
             switch (type) {
             case QStyle::CT_MenuBarItem:
-                sz.setWidth(sz.width() + 4);
-                sz.setHeight(qMax(sz.height() + 2, 24));
+                sz.setWidth(sz.width() + 6);
+                sz.setHeight(qMax(sz.height() + 4, 28));
                 break;
             case QStyle::CT_ToolButton:
-                sz.setWidth(sz.width() + 4);
-                sz.setHeight(qMax(sz.height() + 2, 26));
+                sz.setWidth(sz.width() + 6);
+                sz.setHeight(qMax(sz.height() + 4, 30));
                 break;
             case QStyle::CT_LineEdit:
             case QStyle::CT_ComboBox:
-                sz.setHeight(qMax(sz.height(), 26));
+                sz.setHeight(qMax(sz.height(), 30));
                 break;
             case QStyle::CT_TabBarTab:
-                sz.setWidth(sz.width() + 4);
-                sz.setHeight(qMax(sz.height() + 2, 28));
+                sz.setWidth(sz.width() + 8);
+                sz.setHeight(qMax(sz.height() + 4, 32));
                 break;
             case QStyle::CT_HeaderSection:
-                sz.setWidth(sz.width() + 6);
-                sz.setHeight(qMax(sz.height() + 2, 26));
+                sz.setWidth(sz.width() + 8);
+                sz.setHeight(qMax(sz.height() + 4, 30));
                 break;
             case QStyle::CT_ItemViewItem:
                 if (widget && widget->inherits("QTreeView"))
-                    sz.setHeight(qMax(sz.height(), 26));
+                    sz.setHeight(qMax(sz.height(), 30));
                 break;
             default:
                 break;
