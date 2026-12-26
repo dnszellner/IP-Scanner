@@ -2,6 +2,17 @@
 
 All notable changes to OpenIPScanner are documented in this file.
 
+## [0.8.4] - 2026-12-26
+
+### Fixed
+- Fixed red/orange alpha fringe artifacts in Linux Wayland window and dialog titlebar icons (`QTBUG-152458`) by using named XDG theme icons (`AppIcons::appWindowIcon()` and `AppIcons::dialogWindowIcon()`) via `xdg_toplevel_icon_v1::set_name` instead of raw pixel-buffer transfers, and upgrading Linux CI builds to Qt `6.9.3`.
+- Fixed unwanted `< >` tab scroll arrows in the Options dialog on Linux (both KDE Breeze Flatpak and AppImage) by leaving native KDE Breeze metrics untouched in `AltMnemonicProxyStyle` and translating rather than shrinking non-Breeze `documentMode` tab bars.
+- Fixed the Options dialog overflowing vertically on smaller screens by wrapping the General and Discovery tabs in frameless scroll areas and clamping the initial window size (`640×600`) to the available screen geometry.
+
+### Changed
+- Upgraded the Flatpak runtime and CI build from end-of-life `org.kde.Platform//6.9` (Freedesktop `24.08`) to active stable `org.kde.Platform//6.10` (`org.kde.Sdk//6.10`, Freedesktop `25.08`), removing runtime EOL warnings during installation.
+- Updated `THIRD_PARTY_NOTICES.md` with the Qt `6.9.3` source archive reference for Linux builds.
+
 ## [0.8.3] - 2026-12-26
 
 ### Fixed

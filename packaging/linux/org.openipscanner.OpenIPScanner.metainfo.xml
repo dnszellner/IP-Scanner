@@ -33,6 +33,11 @@
   </provides>
   <content_rating type="oars-1.1" />
   <releases>
+    <release version="0.8.4" date="2026-12-26">
+      <description>
+        <p>OpenIPScanner 0.8.4: fixed Wayland titlebar icon artifacts via named XDG theme icons and Qt 6.9.3, fixed Options dialog tab scroll arrows and vertical overflow on Linux, and upgraded the Flatpak runtime to org.kde.Platform 6.10.</p>
+      </description>
+    </release>
     <release version="0.8.3" date="2026-12-26">
       <description>
         <p>OpenIPScanner 0.8.3: polished Linux and Windows UI spacing, removed stacked dividers and permanent Linux mnemonic underlines, and fixed CI Flatpak builds by moving them to ubuntu-24.04.</p>

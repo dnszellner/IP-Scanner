@@ -157,13 +157,11 @@ public:
     {
         const int val = QProxyStyle::pixelMetric(metric, option, widget);
 #ifndef Q_OS_WIN
-        if (isLinuxNativeMode()) {
+        if (isLinuxNativeMode() && !isBreezeBase()) {
             if (metric == QStyle::PM_ToolBarItemSpacing)
                 return qMax(val, 6);
-            if (!isBreezeBase()
-                && (metric == QStyle::PM_ToolBarFrameWidth || metric == QStyle::PM_MenuBarPanelWidth)) {
+            if (metric == QStyle::PM_ToolBarFrameWidth || metric == QStyle::PM_MenuBarPanelWidth)
                 return 0;
-            }
         }
 #endif
         return val;
@@ -176,7 +174,7 @@ public:
     {
         QSize sz = QProxyStyle::sizeFromContents(type, option, contentsSize, widget);
 #ifndef Q_OS_WIN
-        if (isLinuxNativeMode()) {
+        if (isLinuxNativeMode() && !isBreezeBase()) {
             switch (type) {
             case QStyle::CT_MenuBarItem:
                 sz.setWidth(sz.width() + 4);
@@ -216,10 +214,13 @@ public:
     {
         QRect r = QProxyStyle::subElementRect(element, option, widget);
 #ifndef Q_OS_WIN
-        if (isLinuxNativeMode() && element == QStyle::SE_TabWidgetTabBar && r.width() > 12) {
+        if (isLinuxNativeMode() && !isBreezeBase() && element == QStyle::SE_TabWidgetTabBar) {
             if (const auto *tw = qobject_cast<const QTabWidget *>(widget)) {
-                if (tw->documentMode())
-                    r.adjust(6, 0, 0, 0);
+                if (tw->documentMode()) {
+                    r.translate(6, 0);
+                    if (option && r.right() > option->rect.right())
+                        r.setRight(option->rect.right());
+                }
             }
         }
 #endif
