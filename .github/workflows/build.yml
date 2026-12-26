@@ -110,7 +110,19 @@ jobs:
       - name: Abhängigkeiten installieren
         run: |
           sudo apt-get update
-          sudo apt-get install -y build-essential cmake ninja-build libgl1-mesa-dev fuse libfuse2 patchelf flatpak
+          sudo apt-get install -y build-essential cmake ninja-build libgl1-mesa-dev fuse libfuse2 patchelf flatpak flatpak-builder
+
+      - name: Flatpak-Paket bauen (KDE Platform 6.9 / Breeze)
+        run: |
+          flatpak remote-add --if-not-exists --user flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+          flatpak install --user -y --noninteractive flathub org.kde.Platform//6.9 org.kde.Sdk//6.9
+          mkdir -p release
+          flatpak-builder --user --force-clean --disable-rofiles-fuse \
+            --repo=/tmp/ois-flatpak-repo /tmp/ois-flatpak-build \
+            packaging/linux/org.openipscanner.OpenIPScanner.yml
+          flatpak build-bundle --runtime-repo=https://flathub.org/repo/flathub.flatpakrepo \
+            /tmp/ois-flatpak-repo release/OpenIPScanner-x86_64.flatpak \
+            org.openipscanner.OpenIPScanner
 
       - name: Qt installieren
         uses: Jurplel/install-qt-action@v4
@@ -121,7 +133,7 @@ jobs:
       - name: Linux-Build / AppImage ausführen
         run: |
           chmod +x packaging/linux/build-appimage.sh packaging/linux/build-flatpak.sh
-          cmake -B build -DCMAKE_BUILD_TYPE=Release -GNinja
+          cmake -B build -DCMAKE_BUILD_TYPE=Release -GNinja -DBUILD_STANDALONE_FLATPAK=OFF
           cmake --build build --config Release
 
       - name: Unit-Tests ausführen (CTest)

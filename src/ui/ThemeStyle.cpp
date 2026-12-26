@@ -69,30 +69,37 @@ public:
             return;
         }
         if (element == QStyle::PE_PanelItemViewItem && option && painter && widget && widget->inherits("QTreeView")) {
-            if (const auto *vopt = qstyleoption_cast<const QStyleOptionViewItem *>(option)) {
-                const bool selected = (vopt->state & QStyle::State_Selected);
-                const bool hover = (vopt->state & QStyle::State_MouseOver);
-                const bool dark = ThemeManager::instance().isDarkMode();
-                const bool isFusion = (ThemeManager::instance().styleMode() == StyleMode::Fusion);
-                if (selected) {
-                    QColor fill;
-                    if (isFusion)
-                        fill = dark ? QColor(14, 99, 156) : QColor(48, 140, 198);
-                    else
-                        fill = blendedTreeSelectionColor(dark);
-                    painter->fillRect(vopt->rect, fill);
+            const bool isFusion = (ThemeManager::instance().styleMode() == StyleMode::Fusion);
+#ifdef Q_OS_WIN
+            const bool interceptTreePanel = true;
+#else
+            const bool interceptTreePanel = isFusion;
+#endif
+            if (interceptTreePanel) {
+                if (const auto *vopt = qstyleoption_cast<const QStyleOptionViewItem *>(option)) {
+                    const bool selected = (vopt->state & QStyle::State_Selected);
+                    const bool hover = (vopt->state & QStyle::State_MouseOver);
+                    const bool dark = ThemeManager::instance().isDarkMode();
+                    if (selected) {
+                        QColor fill;
+                        if (isFusion)
+                            fill = dark ? QColor(14, 99, 156) : QColor(48, 140, 198);
+                        else
+                            fill = blendedTreeSelectionColor(dark);
+                        painter->fillRect(vopt->rect, fill);
+                        return;
+                    }
+                    if (hover) {
+                        const QColor fill = dark ? QColor(38, 38, 38) : QColor(242, 244, 247);
+                        painter->fillRect(vopt->rect, fill);
+                        return;
+                    }
+                    if (vopt->features & QStyleOptionViewItem::Alternate) {
+                        painter->fillRect(vopt->rect, vopt->palette.alternateBase());
+                        return;
+                    }
                     return;
                 }
-                if (hover) {
-                    const QColor fill = dark ? QColor(38, 38, 38) : QColor(242, 244, 247);
-                    painter->fillRect(vopt->rect, fill);
-                    return;
-                }
-                if (vopt->features & QStyleOptionViewItem::Alternate) {
-                    painter->fillRect(vopt->rect, vopt->palette.alternateBase());
-                    return;
-                }
-                return;
             }
         }
         enforceOptionAccent(option);
@@ -104,6 +111,7 @@ public:
                      QPainter *painter,
                      const QWidget *widget = nullptr) const override
     {
+#ifdef Q_OS_WIN
         if (element == QStyle::CE_ItemViewItem && option && widget && widget->inherits("QTreeView")) {
             if (const auto *vopt = qstyleoption_cast<const QStyleOptionViewItem *>(option)) {
                 const bool selected = (vopt->state & QStyle::State_Selected);
@@ -117,6 +125,7 @@ public:
                 }
             }
         }
+#endif
         enforceOptionAccent(option);
         QProxyStyle::drawControl(element, option, painter, widget);
     }
@@ -307,6 +316,22 @@ void ensureComboBoxDelegate(QComboBox *combo)
 {
     if (!combo)
         return;
+#ifndef Q_OS_WIN
+    if (ThemeManager::instance().styleMode() == StyleMode::Native) {
+        if (dynamic_cast<ComboBoxItemDelegate *>(combo->itemDelegate())) {
+            const auto oldChildren = combo->findChildren<QAbstractItemDelegate *>(QString(), Qt::FindDirectChildrenOnly);
+            auto *nativeDelegate = new QStyledItemDelegate(combo);
+            combo->setItemDelegate(nativeDelegate);
+            if (combo->view())
+                combo->view()->setItemDelegate(nativeDelegate);
+            for (QAbstractItemDelegate *old : oldChildren) {
+                if (old != nativeDelegate && dynamic_cast<ComboBoxItemDelegate *>(old))
+                    old->deleteLater();
+            }
+        }
+        return;
+    }
+#endif
     if (dynamic_cast<ComboBoxItemDelegate *>(combo->itemDelegate()))
         return;
     const auto oldChildren = combo->findChildren<QAbstractItemDelegate *>(QString(), Qt::FindDirectChildrenOnly);

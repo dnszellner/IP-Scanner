@@ -670,22 +670,11 @@ QString ThemeManager::buildWin10LightStyleSheet()
 
 QString ThemeManager::buildKdeStyleSheet()
 {
-    // On Linux / KDE Plasma, let Breeze style render native buttons, tabs, scrollbars,
-    // and menubars natively according to the user's active KDE Plasma theme & accent color,
-    // while providing comfortable, spacious padding.
-    return QStringLiteral(R"(
-        QMenuBar::item { padding: 5px 12px; }
-        QMenu::item { padding: 6px 24px 6px 20px; }
-        QToolBar { spacing: 5px; padding: 4px 6px; }
-        QToolButton { padding: 3px 7px; }
-        QTabBar::tab { padding: 6px 14px; }
-        QHeaderView::section { padding: 6px 10px; }
-        QTreeView::item { padding: 4px 6px; }
-        QStatusBar { padding: 4px 8px; }
-        QStatusBar QLabel { padding: 2px 6px; }
-        QProgressBar { text-align: center; border-radius: 3px; }
-        QToolTip { padding: 6px 10px; }
-    )");
+    // On Linux, any stylesheet rule targeting QMenuBar::item, QMenu::item, QTabBar::tab,
+    // QHeaderView::section, QTreeView::item, etc. forces Qt to replace the native style
+    // (Breeze, Klassy, Oxygen, Fusion, ...) with QStyleSheetStyle, breaking native menus,
+    // hover/selection highlights, rounded corners, and spacing.
+    return QString();
 }
 
 QString ThemeManager::buildFusionDarkStyleSheet()
@@ -804,9 +793,13 @@ QString ThemeManager::buildFusionDarkStyleSheet()
             alternate-background-color: #252526;
             color: #D8D8D8;
             border: 1px solid #333333;
+            show-decoration-selected: 1;
             selection-background-color: #0E639C;
             selection-color: #FFFFFF;
             outline: none;
+        }
+        QTreeView::branch:selected {
+            background-color: #0E639C;
         }
         QTreeView::item {
             padding: 4px 6px;
@@ -987,9 +980,13 @@ QString ThemeManager::buildFusionLightStyleSheet()
             alternate-background-color: #F7F7F7;
             color: #202020;
             border: 1px solid #D0D0D0;
+            show-decoration-selected: 1;
             selection-background-color: #308CC6;
             selection-color: #FFFFFF;
             outline: none;
+        }
+        QTreeView::branch:selected {
+            background-color: #308CC6;
         }
         QTreeView::item {
             padding: 4px 6px;

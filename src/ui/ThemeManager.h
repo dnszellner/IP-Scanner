@@ -95,5 +95,9 @@ private:
     bool m_applyingTheme = false;
     bool m_altPressed = false;
     bool m_cachedDarkMode = false;
+#ifndef Q_OS_WIN
+    bool m_linuxStyleOverridden = false;
+    bool m_linuxPaletteOverridden = false;
+#endif
     QTimer *m_nativeThemeTimer = nullptr;
 };

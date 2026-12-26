@@ -5,6 +5,9 @@
 
 #ifdef Q_OS_WIN
 #include <windows.h>
+#else
+#include <QGuiApplication>
+#include <QPalette>
 #endif
 
 namespace {
@@ -77,10 +80,21 @@ void ensureAccentCachePopulated()
     c.darkSelection = readAccentPaletteEntry(AccentPaletteBase).value_or(QColor(0, 120, 212));
     c.lightSelection = c.lightAccent;
 #else
-    c.darkAccent = QColor(96, 205, 255);
-    c.lightAccent = QColor(0, 103, 192);
-    c.darkSelection = QColor(0, 120, 212);
-    c.lightSelection = QColor(0, 103, 192);
+    QColor sysAccent;
+    if (QGuiApplication::instance()) {
+        const QPalette sysPal = QGuiApplication::palette();
+#if QT_VERSION >= QT_VERSION_CHECK(6, 6, 0)
+        sysAccent = sysPal.color(QPalette::Accent);
+#endif
+        if (!sysAccent.isValid())
+            sysAccent = sysPal.color(QPalette::Highlight);
+    }
+    if (!sysAccent.isValid())
+        sysAccent = QColor(61, 174, 233);
+    c.darkAccent = sysAccent;
+    c.lightAccent = sysAccent;
+    c.darkSelection = sysAccent;
+    c.lightSelection = sysAccent;
 #endif
     c.darkTreeSelection = computeBlendedTreeSelection(c.darkAccent, true);
     c.lightTreeSelection = computeBlendedTreeSelection(c.lightAccent, false);
