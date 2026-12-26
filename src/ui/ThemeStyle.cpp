@@ -23,6 +23,9 @@ public:
     explicit AltMnemonicProxyStyle(QStyle *baseStyle)
         : QProxyStyle(baseStyle)
     {
+        if (baseStyle && !baseStyle->objectName().isEmpty()) {
+            setObjectName(baseStyle->objectName());
+        }
     }
 
     int styleHint(StyleHint hint,
@@ -68,6 +71,14 @@ public:
         if (element == QStyle::PE_FrameFocusRect) {
             return;
         }
+#ifndef Q_OS_WIN
+        if (isLinuxNativeMode() && !isBreezeBase() && option && painter) {
+            if (element == QStyle::PE_PanelMenuBar || element == QStyle::PE_PanelToolBar) {
+                painter->fillRect(option->rect, option->palette.window());
+                return;
+            }
+        }
+#endif
         if (element == QStyle::PE_PanelItemViewItem && option && painter && widget && widget->inherits("QTreeView")) {
             const bool isFusion = (ThemeManager::instance().styleMode() == StyleMode::Fusion);
 #ifdef Q_OS_WIN
@@ -139,7 +150,91 @@ public:
         QProxyStyle::drawComplexControl(control, option, painter, widget);
     }
 
+    int pixelMetric(PixelMetric metric,
+                    const QStyleOption *option = nullptr,
+                    const QWidget *widget = nullptr) const override
+    {
+        const int val = QProxyStyle::pixelMetric(metric, option, widget);
+#ifndef Q_OS_WIN
+        if (isLinuxNativeMode()) {
+            if (metric == QStyle::PM_ToolBarItemSpacing)
+                return qMax(val, 6);
+            if (!isBreezeBase()
+                && (metric == QStyle::PM_ToolBarFrameWidth || metric == QStyle::PM_MenuBarPanelWidth)) {
+                return 0;
+            }
+        }
+#endif
+        return val;
+    }
+
+    QSize sizeFromContents(ContentsType type,
+                           const QStyleOption *option,
+                           const QSize &contentsSize,
+                           const QWidget *widget = nullptr) const override
+    {
+        QSize sz = QProxyStyle::sizeFromContents(type, option, contentsSize, widget);
+#ifndef Q_OS_WIN
+        if (isLinuxNativeMode()) {
+            switch (type) {
+            case QStyle::CT_MenuBarItem:
+                sz.setWidth(sz.width() + 6);
+                sz.setHeight(qMax(sz.height() + 4, 26));
+                break;
+            case QStyle::CT_ToolButton:
+                sz.setWidth(sz.width() + 4);
+                sz.setHeight(qMax(sz.height() + 2, 28));
+                break;
+            case QStyle::CT_LineEdit:
+            case QStyle::CT_ComboBox:
+                sz.setHeight(qMax(sz.height(), 28));
+                break;
+            case QStyle::CT_TabBarTab:
+                sz.setWidth(sz.width() + 8);
+                sz.setHeight(qMax(sz.height() + 4, 30));
+                break;
+            case QStyle::CT_HeaderSection:
+                sz.setWidth(sz.width() + 8);
+                sz.setHeight(qMax(sz.height() + 4, 28));
+                break;
+            case QStyle::CT_ItemViewItem:
+                if (widget && widget->inherits("QTreeView"))
+                    sz.setHeight(qMax(sz.height(), 26));
+                break;
+            default:
+                break;
+            }
+        }
+#endif
+        return sz;
+    }
+
+    QRect subElementRect(SubElement element,
+                         const QStyleOption *option,
+                         const QWidget *widget = nullptr) const override
+    {
+        QRect r = QProxyStyle::subElementRect(element, option, widget);
+#ifndef Q_OS_WIN
+        if (isLinuxNativeMode() && element == QStyle::SE_TabWidgetTabBar && r.width() > 12) {
+            r.adjust(6, 0, 0, 0);
+        }
+#endif
+        return r;
+    }
+
 private:
+#ifndef Q_OS_WIN
+    static bool isLinuxNativeMode()
+    {
+        return ThemeManager::instance().styleMode() == StyleMode::Native;
+    }
+
+    bool isBreezeBase() const
+    {
+        return baseStyle() && baseStyle()->objectName().compare(QStringLiteral("Breeze"), Qt::CaseInsensitive) == 0;
+    }
+#endif
+
     static void applyNativeAccent(QPalette &pal)
     {
 #if defined(Q_OS_WIN) && QT_VERSION >= QT_VERSION_CHECK(6, 6, 0)
@@ -310,6 +405,11 @@ namespace ThemeSupport {
 QStyle *createProxyStyle(QStyle *baseStyle)
 {
     return new AltMnemonicProxyStyle(baseStyle);
+}
+
+bool isProxyStyle(const QStyle *style)
+{
+    return dynamic_cast<const AltMnemonicProxyStyle *>(style) != nullptr;
 }
 
 void ensureComboBoxDelegate(QComboBox *combo)

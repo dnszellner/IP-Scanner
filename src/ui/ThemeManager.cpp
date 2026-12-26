@@ -375,13 +375,16 @@ void ThemeManager::applyCurrentTheme()
         m_linuxPaletteOverridden = true;
     } else {
         // Native Linux Qt mode: preserve the active platform theme style and palette
-        // without wrapping in QProxyStyle or injecting stylesheets.
+        // without injecting stylesheets; wrap in AltMnemonicProxyStyle for Alt-only
+        // shortcut underlines and native spacing/divider polish.
         const QString currentStyleName = QApplication::style() ? QApplication::style()->objectName() : QString();
+        const bool alreadyProxied = ThemeSupport::isProxyStyle(QApplication::style());
         const bool needStyleRestore = m_linuxStyleOverridden
+            || !alreadyProxied
             || (!m_nativeStyleName.isEmpty() && currentStyleName.compare(m_nativeStyleName, Qt::CaseInsensitive) != 0);
         if (needStyleRestore && !m_nativeStyleName.isEmpty() && keys.contains(m_nativeStyleName, Qt::CaseInsensitive)) {
-            if (QStyle *style = QStyleFactory::create(m_nativeStyleName)) {
-                QApplication::setStyle(style);
+            if (QStyle *base = QStyleFactory::create(m_nativeStyleName)) {
+                QApplication::setStyle(ThemeSupport::createProxyStyle(base));
             }
         }
         m_linuxStyleOverridden = false;

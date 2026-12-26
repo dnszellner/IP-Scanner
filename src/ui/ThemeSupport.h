@@ -33,6 +33,9 @@ void invalidateAccentCache();
 /// are suppressed and the native accent colour is enforced.
 QStyle *createProxyStyle(QStyle *baseStyle);
 
+/// Returns true if `style` was created by createProxyStyle().
+bool isProxyStyle(const QStyle *style);
+
 /// Installs the accent-aware item delegate on a combo box (idempotent).
 void ensureComboBoxDelegate(QComboBox *combo);
 
