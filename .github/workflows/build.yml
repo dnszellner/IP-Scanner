@@ -127,7 +127,7 @@ jobs:
       - name: Qt installieren
         uses: Jurplel/install-qt-action@v4
         with:
-          version: '6.8.0' # <-- Hier deine exakte Qt-Version eintragen
+          version: '6.9.0' # <-- Hier deine exakte Qt-Version eintragen
           cache: true
 
       - name: Linux-Build / AppImage ausführen

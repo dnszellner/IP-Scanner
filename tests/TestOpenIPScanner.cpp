@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include <QtTest/QtTest>
 
+#include "AppIcons.h"
 #include "ArpResolver.h"
 #include "CommentStore.h"
 #include "Exporter.h"
@@ -50,6 +51,8 @@ private slots:
     void testRemoteClientPreferencesSaveLoad();
     void testRemoteClientDiscoveryAndArgs();
     void testLinuxLauncherHelpers();
+    void testAppIconLoadedFromResource();
+    void testLinuxDesktopIconIntegration();
 };
 
 void TestOpenIPScanner::initTestCase()
@@ -968,6 +971,109 @@ void TestOpenIPScanner::testLinuxLauncherHelpers()
                           QStringLiteral("--branch=stable"), QStringLiteral("--arch=x86_64"),
                           QStringLiteral("org.remmina.Remmina")}));
     QCOMPARE(Launcher::parseDesktopExecLine(QString()), QStringList());
+}
+
+void TestOpenIPScanner::testAppIconLoadedFromResource()
+{
+    const QIcon icon = AppIcons::appIcon();
+    QVERIFY(!icon.isNull());
+    // Must stay pixmap-backed so Qt 6.9 Wayland xdg-toplevel-icon-v1 transmits pixel buffers directly
+    QVERIFY(icon.name().isEmpty());
+
+    for (int sz : {16, 24, 32, 48, 64, 128, 256}) {
+        const QPixmap px = icon.pixmap(sz, sz);
+        QVERIFY2(!px.isNull(), qPrintable(QStringLiteral("Null pixmap at size %1").arg(sz)));
+        QVERIFY2(px.width() > 0 && px.height() > 0,
+                 qPrintable(QStringLiteral("Empty pixmap at size %1").arg(sz)));
+    }
+}
+
+void TestOpenIPScanner::testLinuxDesktopIconIntegration()
+{
+    QTemporaryDir tempDir;
+    QVERIFY(tempDir.isValid());
+
+    const QString userData = tempDir.filePath(QStringLiteral("user-data"));
+    const QString hostData = tempDir.filePath(QStringLiteral("host-data"));
+    const QString bundleDir = tempDir.filePath(QStringLiteral("bundle-appdir"));
+    const QString appImageExec = QStringLiteral("/tmp/My Apps/OpenIPScanner.AppImage");
+    const QString canonicalId = QStringLiteral("org.openipscanner.OpenIPScanner");
+    const QString fallbackId = QStringLiteral("org.openipscanner.OpenIPScanner.appimage");
+    const QString helperDesktop = userData + QStringLiteral("/applications/") + fallbackId + QStringLiteral(".desktop");
+    const QString pngIcon = userData + QStringLiteral("/icons/hicolor/256x256/apps/org.openipscanner.OpenIPScanner.png");
+    const QString svgIcon = userData + QStringLiteral("/icons/hicolor/scalable/apps/org.openipscanner.OpenIPScanner.svg");
+
+    // 1. Flatpak must return canonical app id without writing anything
+    {
+        AppIcons::LinuxDesktopIconConfig cfg;
+        cfg.isFlatpak = true;
+        cfg.userDataDir = userData;
+        cfg.hostDataDirs = {hostData};
+        cfg.executablePath = appImageExec;
+        QCOMPARE(AppIcons::ensureLinuxDesktopIconIntegration(cfg), canonicalId);
+        QVERIFY(!QFileInfo::exists(helperDesktop));
+        QVERIFY(!QFileInfo::exists(pngIcon));
+    }
+
+    // 2. Uninstalled AppImage writes icons + NoDisplay=true helper desktop file with escaped Exec and absolute Icon
+    {
+        AppIcons::LinuxDesktopIconConfig cfg;
+        cfg.isFlatpak = false;
+        cfg.userDataDir = userData;
+        cfg.hostDataDirs = {hostData};
+        cfg.executablePath = appImageExec;
+        QCOMPARE(AppIcons::ensureLinuxDesktopIconIntegration(cfg), fallbackId);
+        QVERIFY(QFileInfo::exists(pngIcon));
+        QVERIFY(QFileInfo(pngIcon).size() > 0);
+        QVERIFY(QFileInfo::exists(svgIcon));
+        QVERIFY(QFileInfo(svgIcon).size() > 0);
+        QVERIFY(QFileInfo::exists(helperDesktop));
+
+        QFile f(helperDesktop);
+        QVERIFY(f.open(QIODevice::ReadOnly));
+        const QString text = QString::fromUtf8(f.readAll());
+        QVERIFY(text.contains(QStringLiteral("NoDisplay=true")));
+        QVERIFY(text.contains(QStringLiteral("Exec=\"/tmp/My Apps/OpenIPScanner.AppImage\" %U")));
+        const QString expectedIconLine = QStringLiteral("Icon=%1\n")
+                                             .arg(QDir::cleanPath(QDir::fromNativeSeparators(pngIcon)));
+        QVERIFY2(text.contains(expectedIconLine), qPrintable(text));
+    }
+
+    // 3. A .desktop file inside bundleDir must be ignored
+    {
+        const QString bundleShare = bundleDir + QStringLiteral("/usr/share");
+        QVERIFY(QDir().mkpath(bundleShare + QStringLiteral("/applications")));
+        QFile bf(bundleShare + QStringLiteral("/applications/") + canonicalId + QStringLiteral(".desktop"));
+        QVERIFY(bf.open(QIODevice::WriteOnly));
+        bf.write("[Desktop Entry]\nName=Bundled\n");
+        bf.close();
+
+        AppIcons::LinuxDesktopIconConfig cfg;
+        cfg.isFlatpak = false;
+        cfg.userDataDir = userData;
+        cfg.hostDataDirs = {bundleShare, hostData};
+        cfg.bundleDir = bundleDir;
+        cfg.executablePath = appImageExec;
+        QCOMPARE(AppIcons::ensureLinuxDesktopIconIntegration(cfg), fallbackId);
+        QVERIFY(QFileInfo::exists(helperDesktop));
+    }
+
+    // 4. Real host .desktop file supersedes helper and removes the generated helper file
+    {
+        QVERIFY(QDir().mkpath(hostData + QStringLiteral("/applications")));
+        QFile hf(hostData + QStringLiteral("/applications/") + canonicalId + QStringLiteral(".desktop"));
+        QVERIFY(hf.open(QIODevice::WriteOnly));
+        hf.write("[Desktop Entry]\nName=Installed\n");
+        hf.close();
+
+        AppIcons::LinuxDesktopIconConfig cfg;
+        cfg.isFlatpak = false;
+        cfg.userDataDir = userData;
+        cfg.hostDataDirs = {hostData};
+        cfg.executablePath = appImageExec;
+        QCOMPARE(AppIcons::ensureLinuxDesktopIconIntegration(cfg), canonicalId);
+        QVERIFY(!QFileInfo::exists(helperDesktop));
+    }
 }
 
 QTEST_MAIN(TestOpenIPScanner)

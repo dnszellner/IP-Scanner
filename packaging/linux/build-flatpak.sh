@@ -68,7 +68,7 @@ export QT_LINUX_ACCESSIBILITY_ALWAYS_ON=1
 if [ -z "${QT_QPA_PLATFORM:-}" ] && [ -n "${DISPLAY:-}" ] && { [ -n "${WSL_DISTRO_NAME:-}" ] || [ -n "${WSL_INTEROP:-}" ] || [ -d "/mnt/wslg" ]; }; then
     export QT_QPA_PLATFORM=xcb
 fi
-exec "/app/bin/openipscanner.bin" "$@"
+exec -a openipscanner "/app/bin/openipscanner.bin" "$@"
 EOF
 chmod 0755 "${FP_BUILD_DIR}/files/bin/openipscanner"
 

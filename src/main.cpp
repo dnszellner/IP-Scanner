@@ -40,7 +40,14 @@ int main(int argc, char *argv[])
     app.setOrganizationDomain(QStringLiteral("openipscanner.org"));
     app.setApplicationName(QStringLiteral("OpenIPScanner"));
     app.setApplicationVersion(QStringLiteral(APP_VERSION));
-    QGuiApplication::setDesktopFileName(QStringLiteral("org.openipscanner.OpenIPScanner"));
+    QString desktopFileName = QStringLiteral("org.openipscanner.OpenIPScanner");
+#if defined(Q_OS_LINUX) && !defined(Q_OS_ANDROID)
+    if (QGuiApplication::platformName() != QStringLiteral("offscreen")
+        && !qEnvironmentVariableIsSet("OPENIPSCANNER_NO_DESKTOP_INTEGRATION")) {
+        desktopFileName = AppIcons::ensureLinuxDesktopIconIntegration();
+    }
+#endif
+    QGuiApplication::setDesktopFileName(desktopFileName);
     app.setWindowIcon(AppIcons::appIcon());
 
     const QString genericDataDir = QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation);

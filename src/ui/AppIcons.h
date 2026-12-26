@@ -3,11 +3,24 @@
 
 #include <QIcon>
 #include <QPixmap>
+#include <QString>
+#include <QStringList>
 
 class AppIcons
 {
 public:
+    struct LinuxDesktopIconConfig
+    {
+        bool isFlatpak = false;
+        QString userDataDir;      // e.g. ~/.local/share (XDG_DATA_HOME)
+        QStringList hostDataDirs; // host XDG_DATA_DIRS (excluding bundleDir)
+        QString bundleDir;        // e.g. OIS_BUNDLE_DIR if running from AppImage
+        QString executablePath;   // $APPIMAGE if set, else applicationFilePath()
+    };
+
     static QIcon appIcon();
+    static QString ensureLinuxDesktopIconIntegration();
+    static QString ensureLinuxDesktopIconIntegration(const LinuxDesktopIconConfig &config);
     static QIcon hostAlive();
     static QIcon hostDead();
     static QIcon hostLocal();

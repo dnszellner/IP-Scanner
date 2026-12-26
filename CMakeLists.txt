@@ -346,6 +346,7 @@ if(BUILD_TESTING)
         )
         add_executable(openipscanner_tests
             tests/TestOpenIPScanner.cpp
+            packaging/resources.qrc
             ${TEST_UI_SOURCES}
         )
         target_include_directories(openipscanner_tests PRIVATE
