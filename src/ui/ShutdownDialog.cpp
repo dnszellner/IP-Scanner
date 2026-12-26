@@ -21,7 +21,7 @@ ShutdownDialog::ShutdownDialog(quint32 ip, const QString &hostName, QWidget *par
     : QDialog(parent), m_ip(ip), m_hostName(hostName)
 {
     setWindowTitle(tr("Remote Shutdown / Restart"));
-    setWindowIcon(AppIcons::shutdown());
+    setWindowIcon(AppIcons::dialogWindowIcon(QStringLiteral("system-shutdown"), AppIcons::shutdown()));
     resize(420, 260);
 
     auto *mainLayout = new QVBoxLayout(this);

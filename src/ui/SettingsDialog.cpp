@@ -15,11 +15,13 @@
 #include <QFrame>
 #include <QGridLayout>
 #include <QGroupBox>
+#include <QGuiApplication>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QMessageBox>
 #include <QPlainTextEdit>
 #include <QPushButton>
+#include <QScreen>
 #include <QScrollArea>
 #include <QSizePolicy>
 #include <QTabWidget>
@@ -30,7 +32,7 @@ static void showResourceDocumentDialog(QWidget *parent, const QString &title, co
 {
     QDialog dlg(parent);
     dlg.setWindowTitle(title);
-    dlg.setWindowIcon(AppIcons::license());
+    dlg.setWindowIcon(AppIcons::dialogWindowIcon(QStringLiteral("text-x-generic"), AppIcons::license()));
     dlg.resize(680, 520);
 
     auto *layout = new QVBoxLayout(&dlg);
@@ -67,7 +69,7 @@ void SettingsDialog::showHelpAndAboutDialog(QWidget *parent)
 {
     QDialog dlg(parent);
     dlg.setWindowTitle(tr("Help & About OpenIPScanner"));
-    dlg.setWindowIcon(AppIcons::info());
+    dlg.setWindowIcon(AppIcons::dialogWindowIcon(QStringLiteral("help-about"), AppIcons::info()));
     dlg.resize(640, 600);
 
     auto *outerLayout = new QVBoxLayout(&dlg);
@@ -201,8 +203,14 @@ SettingsDialog::SettingsDialog(const ScanOptions &options,
     : QDialog(parent), m_options(options), m_remotePrefs(remotePrefs)
 {
     setWindowTitle(tr("Options"));
-    setWindowIcon(AppIcons::settings());
-    resize(620, 675);
+    setWindowIcon(AppIcons::dialogWindowIcon(QStringLiteral("configure"), AppIcons::settings()));
+    QSize targetSize(640, 600);
+    if (QScreen *screen = parent ? parent->screen() : QGuiApplication::primaryScreen()) {
+        const QRect avail = screen->availableGeometry();
+        targetSize.setWidth(qMin(targetSize.width(), qMax(420, avail.width() - 40)));
+        targetSize.setHeight(qMin(targetSize.height(), qMax(360, avail.height() - 60)));
+    }
+    resize(targetSize);
 
     const LanguageMode initialLang = LanguageManager::instance().languageMode();
     const ThemeMode initialTheme = ThemeManager::instance().themeMode();
@@ -212,8 +220,15 @@ SettingsDialog::SettingsDialog(const ScanOptions &options,
     m_tabs = new QTabWidget(this);
 
     // Tab 1: General
-    auto *perfWidget = new QWidget(this);
+    auto *perfScroll = new QScrollArea(this);
+    perfScroll->setWidgetResizable(true);
+    perfScroll->setFrameShape(QFrame::NoFrame);
+    perfScroll->viewport()->setAutoFillBackground(false);
+
+    auto *perfWidget = new QWidget(perfScroll);
+    perfWidget->setAutoFillBackground(false);
     auto *perfLayout = new QVBoxLayout(perfWidget);
+    perfLayout->setSpacing(8);
 
     auto *appearanceBox = new QGroupBox(tr("Appearance && Theme"), perfWidget);
     auto *appearanceForm = new QFormLayout(appearanceBox);
@@ -316,10 +331,17 @@ SettingsDialog::SettingsDialog(const ScanOptions &options,
     perfLayout->addWidget(privacyBox);
 
     perfLayout->addStretch();
-    m_tabs->addTab(perfWidget, AppIcons::settings(), tr("General"));
+    perfScroll->setWidget(perfWidget);
+    m_tabs->addTab(perfScroll, AppIcons::settings(), tr("General"));
 
     // Tab 2: Discovery & Protocols
-    auto *protoWidget = new QWidget(this);
+    auto *protoScroll = new QScrollArea(this);
+    protoScroll->setWidgetResizable(true);
+    protoScroll->setFrameShape(QFrame::NoFrame);
+    protoScroll->viewport()->setAutoFillBackground(false);
+
+    auto *protoWidget = new QWidget(protoScroll);
+    protoWidget->setAutoFillBackground(false);
     auto *protoLayout = new QVBoxLayout(protoWidget);
 
     auto *protoBox = new QGroupBox(tr("Detection Features"), protoWidget);
@@ -391,7 +413,8 @@ SettingsDialog::SettingsDialog(const ScanOptions &options,
 
     protoLayout->addWidget(portsBox);
     protoLayout->addStretch();
-    m_tabs->addTab(protoWidget, AppIcons::network(), tr("Discovery"));
+    protoScroll->setWidget(protoWidget);
+    m_tabs->addTab(protoScroll, AppIcons::network(), tr("Discovery"));
 
     // Tab 3: Remote Tools (RDP / SSH / VNC)
     auto *remoteScroll = new QScrollArea(this);

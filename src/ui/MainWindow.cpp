@@ -101,7 +101,7 @@ MainWindow::MainWindow(QWidget *parent)
     : QMainWindow(parent)
 {
     setWindowTitle(tr("OpenIPScanner"));
-    setWindowIcon(AppIcons::appIcon());
+    setWindowIcon(AppIcons::appWindowIcon());
     setMinimumSize(420, 320);
     resize(1080, 680);
 

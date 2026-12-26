@@ -19,6 +19,12 @@ public:
     };
 
     static QIcon appIcon();
+    /// Window icon for the main application window (prefers named XDG theme icon on Linux
+    /// so Wayland xdg-toplevel-icon-v1 uses set_name instead of raw buffer transfer).
+    static QIcon appWindowIcon();
+    /// Window icon for secondary dialogs (prefers named XDG theme icon on Linux, falling back
+    /// to appWindowIcon() on Linux or `fallback` on other platforms).
+    static QIcon dialogWindowIcon(const QString &themeIconName, const QIcon &fallback);
     static QString ensureLinuxDesktopIconIntegration();
     static QString ensureLinuxDesktopIconIntegration(const LinuxDesktopIconConfig &config);
     static QIcon hostAlive();

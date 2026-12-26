@@ -115,7 +115,7 @@ jobs:
       - name: Qt installieren
         uses: Jurplel/install-qt-action@v4
         with:
-          version: '6.9.0' # <-- Hier deine exakte Qt-Version eintragen
+          version: '6.9.3' # <-- Hier deine exakte Qt-Version eintragen
           cache: true
 
       - name: Linux-Build / AppImage ausführen
@@ -144,7 +144,7 @@ jobs:
             THIRD_PARTY_NOTICES.md
 
   # ==========================================
-  # JOB 3: FLATPAK (KDE Platform 6.9 / Breeze)
+  # JOB 3: FLATPAK (KDE Platform 6.10 / Breeze)
   # ==========================================
   build-flatpak:
     runs-on: ubuntu-24.04
@@ -158,10 +158,10 @@ jobs:
           sudo apt-get install -y flatpak flatpak-builder
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
 
-      - name: Flatpak-Paket bauen (KDE Platform 6.9 / Breeze)
+      - name: Flatpak-Paket bauen (KDE Platform 6.10 / Breeze)
         run: |
           flatpak remote-add --if-not-exists --user flathub https://dl.flathub.org/repo/flathub.flatpakrepo
-          flatpak install --user -y --noninteractive flathub org.kde.Platform//6.9 org.kde.Sdk//6.9
+          flatpak install --user -y --noninteractive flathub org.kde.Platform//6.10 org.kde.Sdk//6.10
           mkdir -p release
           flatpak-builder --user --force-clean --disable-rofiles-fuse \
             --repo=/tmp/ois-flatpak-repo /tmp/ois-flatpak-build \

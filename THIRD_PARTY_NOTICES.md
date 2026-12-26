@@ -22,7 +22,7 @@ OpenIPScanner dynamically links against the unmodified Qt libraries (`Qt6Core`, 
 
 The complete source code for the Qt Toolkit is available from The Qt Company at:
 - https://download.qt.io/archive/qt/6.8/6.8.0/single/ (exact source archive for Qt 6.8.0 used in Windows binary builds)
-- https://download.qt.io/archive/qt/6.9/6.9.0/single/ (exact source archive for Qt 6.9.0 used in Linux AppImage / binary builds)
+- https://download.qt.io/archive/qt/6.9/6.9.3/single/ (exact source archive for Qt 6.9.3 used in Linux AppImage / binary builds)
 - https://download.qt.io/archive/qt/
 - https://code.qt.io/cgit/qt/
 

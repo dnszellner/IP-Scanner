@@ -14,6 +14,7 @@
 #include <QComboBox>
 #include <QPixmap>
 #include <QScrollArea>
+#include <QTabWidget>
 #include <QTimer>
 #endif
 
@@ -48,7 +49,7 @@ int main(int argc, char *argv[])
     }
 #endif
     QGuiApplication::setDesktopFileName(desktopFileName);
-    app.setWindowIcon(AppIcons::appIcon());
+    app.setWindowIcon(AppIcons::appWindowIcon());
 
     const QString genericDataDir = QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation);
     if (!genericDataDir.isEmpty()) {
@@ -77,7 +78,9 @@ int main(int argc, char *argv[])
                     dlg.show();
                     QApplication::processEvents();
                     if (grabPopup) {
-                        if (auto *tabPage = dlg.findChild<QScrollArea *>()) {
+                        auto *tw = dlg.findChild<QTabWidget *>();
+                        auto *tabPage = tw ? qobject_cast<QScrollArea *>(tw->currentWidget()) : dlg.findChild<QScrollArea *>();
+                        if (tabPage) {
                             if (auto *combo = tabPage->findChild<QComboBox *>()) {
                                 combo->showPopup();
                                 QApplication::processEvents();

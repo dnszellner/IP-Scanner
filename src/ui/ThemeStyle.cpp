@@ -10,6 +10,7 @@
 #include <QStyle>
 #include <QStyleOption>
 #include <QStyledItemDelegate>
+#include <QTabWidget>
 
 using ThemeSupport::blendedTreeSelectionColor;
 using ThemeSupport::queryWindowsAccentColor;
@@ -178,24 +179,24 @@ public:
         if (isLinuxNativeMode()) {
             switch (type) {
             case QStyle::CT_MenuBarItem:
-                sz.setWidth(sz.width() + 6);
-                sz.setHeight(qMax(sz.height() + 4, 26));
+                sz.setWidth(sz.width() + 4);
+                sz.setHeight(qMax(sz.height() + 2, 24));
                 break;
             case QStyle::CT_ToolButton:
                 sz.setWidth(sz.width() + 4);
-                sz.setHeight(qMax(sz.height() + 2, 28));
+                sz.setHeight(qMax(sz.height() + 2, 26));
                 break;
             case QStyle::CT_LineEdit:
             case QStyle::CT_ComboBox:
-                sz.setHeight(qMax(sz.height(), 28));
+                sz.setHeight(qMax(sz.height(), 26));
                 break;
             case QStyle::CT_TabBarTab:
-                sz.setWidth(sz.width() + 8);
-                sz.setHeight(qMax(sz.height() + 4, 30));
+                sz.setWidth(sz.width() + 4);
+                sz.setHeight(qMax(sz.height() + 2, 28));
                 break;
             case QStyle::CT_HeaderSection:
-                sz.setWidth(sz.width() + 8);
-                sz.setHeight(qMax(sz.height() + 4, 28));
+                sz.setWidth(sz.width() + 6);
+                sz.setHeight(qMax(sz.height() + 2, 26));
                 break;
             case QStyle::CT_ItemViewItem:
                 if (widget && widget->inherits("QTreeView"))
@@ -216,7 +217,10 @@ public:
         QRect r = QProxyStyle::subElementRect(element, option, widget);
 #ifndef Q_OS_WIN
         if (isLinuxNativeMode() && element == QStyle::SE_TabWidgetTabBar && r.width() > 12) {
-            r.adjust(6, 0, 0, 0);
+            if (const auto *tw = qobject_cast<const QTabWidget *>(widget)) {
+                if (tw->documentMode())
+                    r.adjust(6, 0, 0, 0);
+            }
         }
 #endif
         return r;

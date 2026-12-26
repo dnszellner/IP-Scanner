@@ -288,6 +288,36 @@ QString AppIcons::ensureLinuxDesktopIconIntegration(const LinuxDesktopIconConfig
     return kFallbackAppId;
 }
 
+QIcon AppIcons::appWindowIcon()
+{
+#if defined(Q_OS_LINUX) && !defined(Q_OS_ANDROID)
+    if (QIcon::fallbackThemeName().isEmpty())
+        QIcon::setFallbackThemeName(QStringLiteral("hicolor"));
+    const QIcon themed = QIcon::fromTheme(QStringLiteral("org.openipscanner.OpenIPScanner"));
+    if (!themed.isNull() && !themed.name().isEmpty())
+        return themed;
+#endif
+    return appIcon();
+}
+
+QIcon AppIcons::dialogWindowIcon(const QString &themeIconName, const QIcon &fallback)
+{
+#if defined(Q_OS_LINUX) && !defined(Q_OS_ANDROID)
+    Q_UNUSED(fallback);
+    if (QIcon::fallbackThemeName().isEmpty())
+        QIcon::setFallbackThemeName(QStringLiteral("hicolor"));
+    if (!themeIconName.isEmpty()) {
+        const QIcon themed = QIcon::fromTheme(themeIconName);
+        if (!themed.isNull() && !themed.name().isEmpty())
+            return themed;
+    }
+    return appWindowIcon();
+#else
+    Q_UNUSED(themeIconName);
+    return fallback;
+#endif
+}
+
 QIcon AppIcons::hostAlive()
 {
     static const QIcon cached = []() {
