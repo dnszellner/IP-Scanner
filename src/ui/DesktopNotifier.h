@@ -45,6 +45,7 @@ private slots:
 
 private:
     void dispatchNativeNotification(const QString &title, const QString &body);
+    bool showWindowsToast(const QString &title, const QString &body);
     void showTrayNotification(const QString &title, const QString &body);
     void ensureTrayIcon();
 
@@ -59,7 +60,6 @@ private:
     bool m_systemDeliveryEnabled = true;
 
     QSystemTrayIcon *m_trayIcon = nullptr;
-    QTimer m_trayHideTimer;
 
     QSet<quint32> m_activeFdoIds;
     quint64 m_portalSeq = 0;
