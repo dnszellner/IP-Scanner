@@ -2,6 +2,17 @@
 
 All notable changes to OpenIPScanner are documented in this file.
 
+## [0.8.3] - 2026-12-26
+
+### Fixed
+- Fixed CI Flatpak builds failing with `bwrap: execvp appstream-compose: No such file or directory` by moving the Flatpak build to a dedicated parallel `build-flatpak` job on `ubuntu-24.04` (`flatpak-builder 1.4.2` with `appstreamcli compose`), while keeping `build-linux` on `ubuntu-22.04` for glibc 2.35 AppImage compatibility.
+- Removed permanent mnemonic underlines on Linux so shortcut underlines only appear while holding `Alt` (matching Windows), while keeping native system styles and palettes untouched.
+- Removed stacked horizontal dividers and redundant frames across Linux and Windows (`QTreeView` `QFrame::NoFrame`, `QTabWidget::setDocumentMode(true)`, flattened non-Breeze menu/toolbar panels on Linux, and removed the redundant `QMenuBar` bottom border on Windows).
+
+### Changed
+- Increased native Linux UI padding and spacing (menu bar, toolbar, inputs, tabs, column headers, tree rows, and status bar) via native margins and proxy style metrics without injecting stylesheets.
+- Slightly reduced Windows 11 and Windows 10 UI padding (controls, menus, toolbar, tabs, table headers, tree rows, and status bar) for a more balanced layout.
+
 ## [0.8.2] - 2026-12-26
 
 ### Fixed
