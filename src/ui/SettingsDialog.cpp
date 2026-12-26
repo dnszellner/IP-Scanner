@@ -467,17 +467,19 @@ SettingsDialog::SettingsDialog(const ScanOptions &options,
 
         ctrl.combo->addItem(AppIcons::styleNative(), tr("System Default (Auto-Detect)"), QStringLiteral("auto"));
 
+        bool hasVisiblePreset = false;
         bool hasInstalled = false;
-        bool hasMissing = false;
         for (const RemoteClientOption &opt : ctrl.presets) {
-            if (opt.installed)
+            if (opt.installed) {
                 hasInstalled = true;
-            else
-                hasMissing = true;
+                break;
+            }
         }
 
         bool separatorInserted = false;
         for (const RemoteClientOption &opt : ctrl.presets) {
+            if (!opt.installed && opt.id != initialChoice.clientId)
+                continue;
             if (!opt.installed && hasInstalled && !separatorInserted) {
                 ctrl.combo->insertSeparator(ctrl.combo->count());
                 separatorInserted = true;
@@ -486,8 +488,9 @@ SettingsDialog::SettingsDialog(const ScanOptions &options,
                 ? displayNameForRemoteOption(opt)
                 : tr("%1 (not detected)").arg(displayNameForRemoteOption(opt));
             ctrl.combo->addItem(opt.installed ? AppIcons::hostAlive() : AppIcons::hostDead(), label, opt.id);
+            hasVisiblePreset = true;
         }
-        if (hasInstalled || hasMissing)
+        if (hasVisiblePreset)
             ctrl.combo->insertSeparator(ctrl.combo->count());
         ctrl.combo->addItem(AppIcons::openFile(), tr("Custom Program..."), QStringLiteral("custom"));
 
