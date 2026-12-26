@@ -2,6 +2,20 @@
 
 All notable changes to OpenIPScanner are documented in this file.
 
+## [0.8.5] - 2026-12-26
+
+### Added
+- Added an **IPv6 Address** column right next to **MAC Address** (`ResultsModel::ColIpv6`), with multi-layered IPv6 discovery (`Ipv6Resolver`: local network interfaces, Windows `GetIpNetTable2` / Linux `ip -6 neigh` NDP cache with rate-limited `ff02::1` warm-up, forward DNS `AAAA`, and direct mDNS `AAAA` RFC 6762).
+- Added RFC 5952 IPv6 canonicalization, filtering of loopback/unspecified/multicast/IPv4-mapped addresses, GUA > ULA > Link-Local ranking, multi-address tooltips, live search filtering by IPv6 address, CSV/HTML/XML/JSON export, and a **Copy IPv6 Address** context menu action (plus IPv6 in **Copy All Details**).
+- Added native cross-platform desktop notifications (`DesktopNotifier`) for newly discovered devices after the initial scan pass while the window is minimized (channel `"Device Found"` / `"Gerät gefunden"`), using async D-Bus (`org.freedesktop.portal.Notification` in Flatpak, `org.freedesktop.Notifications` + `openipscanner.notifyrc` on native/AppImage Linux) and `QSystemTrayIcon` + explicit `AppUserModelID` on Windows, with 1.5 s burst coalescing.
+- Added Options checkboxes to toggle IPv6 address resolution (**Discovery** tab) and desktop notifications (**General** tab).
+
+### Changed
+- Enabled all discovery and notification settings by default on first run (`enableShares`, `enableSnmp`, `enableIpv6`, `enableNotifications`, and all existing boolean options default to `true`).
+- Hid undetected remote client presets from the **Options → Remote Tools** dropdowns (keeping **System Default**, installed clients, **Custom**, and any previously saved selection).
+- Restored balanced Windows 10/11 UI padding and aligned Linux/Windows visual spacing.
+- Bumped saved column-header state keys (`resultsHeaderStateV2` / `favoritesHeaderStateV2`) so existing installations immediately display the new **IPv6 Address** column.
+
 ## [0.8.4] - 2026-12-26
 
 ### Fixed
