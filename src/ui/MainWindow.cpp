@@ -2,6 +2,7 @@
 #include "MainWindow.h"
 #include "AppIcons.h"
 #include "CommentStore.h"
+#include "DesktopNotifier.h"
 #include "Exporter.h"
 #include "LanguageManager.h"
 #include "Launcher.h"
@@ -125,6 +126,14 @@ MainWindow::MainWindow(QWidget *parent)
         m_favoritesTree->header()->restoreState(favHeader);
 
     updateAccessibleTexts();
+
+    m_notifier = new DesktopNotifier(this);
+    connect(m_notifier, &DesktopNotifier::activateRequested, this, [this]() {
+        if (isMinimized())
+            showNormal();
+        raise();
+        activateWindow();
+    });
 
     // Scanner signals
     connect(&m_scanner, &Scanner::scanStarted, this, &MainWindow::onScanStarted);
@@ -522,6 +531,14 @@ void MainWindow::resizeEvent(QResizeEvent *event)
     updateToolbarOverflow();
 }
 
+void MainWindow::changeEvent(QEvent *event)
+{
+    QMainWindow::changeEvent(event);
+    if (event->type() == QEvent::WindowStateChange && !isMinimized() && m_notifier) {
+        m_notifier->onWindowRestored();
+    }
+}
+
 void MainWindow::showEvent(QShowEvent *event)
 {
     QMainWindow::showEvent(event);
@@ -903,6 +920,8 @@ void MainWindow::onScanClicked()
     m_progressBar->setValue(0);
     m_progressBar->setVisible(true);
 
+    if (m_notifier)
+        m_notifier->onScanRangeStarted(rangeText);
     m_scanner.startScan(ranges, m_options);
 
     const bool scanning = m_scanner.isScanning();
@@ -960,6 +979,9 @@ void MainWindow::onHostDiscovered(const HostInfo &host)
     m_resultsModel->addOrUpdateHost(enriched);
     updateCounters();
 
+    if (m_notifier)
+        m_notifier->onHostDiscovered(enriched, isMinimized());
+
     if (CommentStore::instance().isFavorite(enriched.ip)) {
         const int row = m_resultsModel->rowForIp(enriched.ip);
         const HostInfo merged = (row >= 0) ? m_resultsModel->hostAt(m_resultsModel->index(row, 0)) : enriched;
@@ -994,6 +1016,8 @@ void MainWindow::onProgressChanged(int scanned, int total)
 
 void MainWindow::onScanCycleCompleted(int cycle)
 {
+    if (m_notifier)
+        m_notifier->onInitialPassCompleted(m_resultsModel->allHosts());
     updateCounters();
     saveCachedResults();
     if (m_scanner.isContinuous() && !m_scanner.isPaused()) {
@@ -1016,6 +1040,8 @@ void MainWindow::onScanFinished()
     updateAccessibleTexts();
     updateToolbarOverflow();
 
+    if (m_notifier)
+        m_notifier->onInitialPassCompleted(m_resultsModel->allHosts());
     updateCounters();
     saveCachedResults();
     m_statusLabel->setText(tr("Scan complete. %1 hosts alive.").arg(m_resultsModel->aliveCount()));
@@ -1084,6 +1110,8 @@ void MainWindow::onClearResults()
 {
     m_resultsModel->clear();
     CommentStore::instance().clearCachedHosts();
+    if (m_notifier)
+        m_notifier->onResultsCleared();
     updateCounters();
     m_statusLabel->setText(tr("Results cleared"));
 }

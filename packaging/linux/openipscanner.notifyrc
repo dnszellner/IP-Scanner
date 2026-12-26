@@ -1,0 +1,15 @@
+[Global]
+IconName=org.openipscanner.OpenIPScanner
+Name=OpenIPScanner
+Comment=IP and network scanner
+Comment[de]=IP- und Netzwerk-Scanner
+Comment[nl]=IP- en netwerkscanner
+
+[Event/deviceFound]
+Name=Device Found
+Name[de]=Gerät gefunden
+Name[nl]=Apparaat gevonden
+Comment=A new device was discovered on the network
+Comment[de]=Ein neues Gerät wurde im Netzwerk gefunden
+Comment[nl]=Er is een nieuw apparaat in het netwerk gevonden
+Action=Popup

@@ -265,6 +265,14 @@ const TranslationMap &dutchCatalog()
          QStringLiteral("Geef een uitvoerbaar pad of opdracht op voor %1, of kies Systeemstandaard.")},
         {"Unable to load embedded license resource: %1", QStringLiteral("Kan ingesloten licentiebestand niet laden: %1")},
 
+        // Desktop Notifications
+        {"Device Found", QStringLiteral("Apparaat gevonden")},
+        {"Device Found (%1)", QStringLiteral("Apparaat gevonden (%1)")},
+        {"New device: %1", QStringLiteral("Nieuw apparaat: %1")},
+        {"%1 new devices: %2", QStringLiteral("%1 nieuwe apparaten: %2")},
+        {"%1, %2 and %3 more", QStringLiteral("%1, %2 en %3 meer")},
+        {"Show OpenIPScanner", QStringLiteral("OpenIPScanner tonen")},
+
         // Help & About Dialog
         {"Help & About OpenIPScanner", QStringLiteral("Hulp & over OpenIPScanner")},
         {"<p>Network scanner for Windows &amp; Linux.<br>Copyright &copy; 2026 Open IP Scanner Contributors &mdash; <a href=\"%1\">github.com/dnszellner/IP-Scanner</a></p>",

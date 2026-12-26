@@ -265,6 +265,14 @@ const TranslationMap &germanCatalog()
          QStringLiteral("Bitte geben Sie für „%1“ einen Programmpfad oder Befehl an, oder wählen Sie „Systemstandard“.")},
         {"Unable to load embedded license resource: %1", QStringLiteral("Eingebettete Lizenzdatei konnte nicht geladen werden: %1")},
 
+        // Desktop Notifications
+        {"Device Found", QStringLiteral("Gerät gefunden")},
+        {"Device Found (%1)", QStringLiteral("Gerät gefunden (%1)")},
+        {"New device: %1", QStringLiteral("Neues Gerät: %1")},
+        {"%1 new devices: %2", QStringLiteral("%1 neue Geräte: %2")},
+        {"%1, %2 and %3 more", QStringLiteral("%1, %2 und %3 weitere")},
+        {"Show OpenIPScanner", QStringLiteral("OpenIPScanner anzeigen")},
+
         // Help & About Dialog
         {"Help & About OpenIPScanner", QStringLiteral("Hilfe & Über OpenIPScanner")},
         {"<p>Network scanner for Windows &amp; Linux.<br>Copyright &copy; 2026 Open IP Scanner Contributors &mdash; <a href=\"%1\">github.com/dnszellner/IP-Scanner</a></p>",

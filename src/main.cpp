@@ -20,6 +20,7 @@
 
 #ifdef Q_OS_WIN
 #include <windows.h>
+#include <shobjidl.h>
 #endif
 
 int main(int argc, char *argv[])
@@ -28,6 +29,7 @@ int main(int argc, char *argv[])
     // Mitigate DLL hijacking from current working directory
     SetDllDirectoryW(L"");
     SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_APPLICATION_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32 | LOAD_LIBRARY_SEARCH_USER_DIRS);
+    SetCurrentProcessExplicitAppUserModelID(L"OpenIPScanner.OpenIPScanner");
 #endif
 
 #if QT_VERSION < QT_VERSION_CHECK(6, 0, 0)
