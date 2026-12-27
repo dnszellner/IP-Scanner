@@ -3,6 +3,8 @@
 # Usage:
 #   cmake -DSTAGE_DIR=<stage_dir> -DOUT_DIR=<out_dir> -P generate_nsis_file_lists.cmake
 
+cmake_minimum_required(VERSION 3.16)
+
 if(NOT DEFINED STAGE_DIR OR "${STAGE_DIR}" STREQUAL "")
     message(FATAL_ERROR "STAGE_DIR must be defined")
 endif()

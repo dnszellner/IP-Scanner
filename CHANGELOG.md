@@ -15,6 +15,7 @@ All notable changes to OpenIPScanner are documented in this file.
 - Hid undetected remote client presets from the **Options → Remote Tools** dropdowns (keeping **System Default**, installed clients, **Custom**, and any previously saved selection).
 - Restored balanced Windows 10/11 UI padding and aligned Linux/Windows visual spacing.
 - Bumped saved column-header state keys (`resultsHeaderStateV2` / `favoritesHeaderStateV2`) so existing installations immediately display the new **IPv6 Address** column.
+- Renamed the third menu bar entry to **Extras** and removed literal `&&` from menu labels (`Help and About...`) to fix `&&&` escaping artifacts in Linux Global Menus (KDE Plasma DBusMenu).
 
 ## [0.8.4] - 2026-12-26
 

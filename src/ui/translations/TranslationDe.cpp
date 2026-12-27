@@ -54,9 +54,9 @@ const TranslationMap &germanCatalog()
         {"&Collapse All", QStringLiteral("Alle &zuklappen")},
         {"Clear &Results", QStringLiteral("Ergebnisse &löschen")},
 
-        {"&Settings && More", QStringLiteral("&Einstellungen && Mehr")},
+        {"&Extras", QStringLiteral("&Extras")},
         {"&Options...", QStringLiteral("&Optionen...")},
-        {"&Quick Guide && About...", QStringLiteral("&Kurzanleitung && Über...")},
+        {"&Help and About...", QStringLiteral("&Hilfe und Über...")},
         {"About &Qt...", QStringLiteral("Über &Qt...")},
 
         // Toolbar & Overflow
