@@ -54,9 +54,9 @@ const TranslationMap &dutchCatalog()
         {"&Collapse All", QStringLiteral("Alles &inklappen")},
         {"Clear &Results", QStringLiteral("&Resultaten wissen")},
 
-        {"&Settings && More", QStringLiteral("&Instellingen && meer")},
+        {"&Extras", QStringLiteral("&Extra")},
         {"&Options...", QStringLiteral("&Opties...")},
-        {"&Quick Guide && About...", QStringLiteral("&Snelstartgids && over...")},
+        {"&Help and About...", QStringLiteral("&Help en over...")},
         {"About &Qt...", QStringLiteral("Over &Qt...")},
 
         // Toolbar & Overflow

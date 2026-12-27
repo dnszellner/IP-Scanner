@@ -319,12 +319,12 @@ void MainWindow::setupMenuBar()
         m_viewMenu->addSeparator();
         m_clearResultsAct = m_viewMenu->addAction(AppIcons::clear(), tr("Clear &Results"), this, &MainWindow::onClearResults);
 
-        // --- Settings & More Menu (includes Options and Help/About items) ---
-        m_settingsMenu = menuBar()->addMenu(tr("&Settings && More"));
+        // --- Extras Menu (includes Options and Help/About items) ---
+        m_settingsMenu = menuBar()->addMenu(tr("&Extras"));
         m_optionsAct = m_settingsMenu->addAction(AppIcons::settings(), tr("&Options..."), this, &MainWindow::onOptionsClicked);
         m_optionsAct->setMenuRole(QAction::PreferencesRole);
 
-        m_helpAboutAct = m_settingsMenu->addAction(AppIcons::info(), tr("&Quick Guide && About..."), this, &MainWindow::onAboutClicked);
+        m_helpAboutAct = m_settingsMenu->addAction(AppIcons::info(), tr("&Help and About..."), this, &MainWindow::onAboutClicked);
         m_helpAboutAct->setShortcut(QKeySequence::HelpContents);
         m_helpAboutAct->setMenuRole(QAction::AboutRole);
     } else {
@@ -347,9 +347,9 @@ void MainWindow::setupMenuBar()
         m_collapseAllAct->setText(tr("&Collapse All"));
         m_clearResultsAct->setText(tr("Clear &Results"));
 
-        m_settingsMenu->setTitle(tr("&Settings && More"));
+        m_settingsMenu->setTitle(tr("&Extras"));
         m_optionsAct->setText(tr("&Options..."));
-        m_helpAboutAct->setText(tr("&Quick Guide && About..."));
+        m_helpAboutAct->setText(tr("&Help and About..."));
     }
 }
 
