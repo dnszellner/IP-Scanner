@@ -80,6 +80,57 @@ public:
             }
         }
 #endif
+        if (element == QStyle::PE_IndicatorBranch && option && painter) {
+            const bool isFusion = (ThemeManager::instance().styleMode() == StyleMode::Fusion);
+#ifdef Q_OS_WIN
+            const bool interceptBranch = true;
+#else
+            const bool interceptBranch = isFusion;
+#endif
+            if (interceptBranch) {
+                const bool hasChildren = (option->state & QStyle::State_Children) != 0;
+                if (!hasChildren)
+                    return;
+
+                const bool dark = ThemeManager::instance().isDarkMode();
+                const bool isOpen = (option->state & QStyle::State_Open) != 0;
+                const bool isHover = (option->state & QStyle::State_MouseOver) != 0;
+                const bool isSelected = (option->state & QStyle::State_Selected) != 0;
+
+                QColor chevronColor;
+                if (dark) {
+                    chevronColor = (isHover || isSelected) ? QColor(255, 255, 255) : QColor(185, 192, 200);
+                } else {
+                    chevronColor = (isFusion && isSelected)
+                        ? QColor(255, 255, 255)
+                        : ((isHover || isSelected) ? QColor(27, 27, 27) : QColor(95, 102, 112));
+                }
+
+                const QRectF r(option->rect);
+                const qreal cx = r.center().x();
+                const qreal cy = r.center().y();
+                const qreal arm = 3.5;
+
+                QPolygonF chevron;
+                if (isOpen) {
+                    chevron << QPointF(cx - arm, cy - arm * 0.55)
+                            << QPointF(cx,       cy + arm * 0.60)
+                            << QPointF(cx + arm, cy - arm * 0.55);
+                } else {
+                    chevron << QPointF(cx - arm * 0.55, cy - arm)
+                            << QPointF(cx + arm * 0.60, cy)
+                            << QPointF(cx - arm * 0.55, cy + arm);
+                }
+
+                painter->save();
+                painter->setRenderHint(QPainter::Antialiasing, true);
+                painter->setPen(QPen(chevronColor, 1.6, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+                painter->setBrush(Qt::NoBrush);
+                painter->drawPolyline(chevron);
+                painter->restore();
+                return;
+            }
+        }
         if (element == QStyle::PE_PanelItemViewItem && option && painter && widget && widget->inherits("QTreeView")) {
             const bool isFusion = (ThemeManager::instance().styleMode() == StyleMode::Fusion);
 #ifdef Q_OS_WIN

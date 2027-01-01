@@ -253,6 +253,25 @@ HostInfo HostProber::probe(quint32 ip,
             host.hostName = snmpName;
     }
 
+    if (options.enableSnmp && (host.hasService(9100) || host.hasService(515) || host.hasService(631))) {
+        bool needsPrinterDetail = false;
+        for (const ServiceInfo &svc : host.services) {
+            if ((svc.port == 9100 || svc.port == 515 || svc.port == 631) && svc.detail.isEmpty()) {
+                needsPrinterDetail = true;
+                break;
+            }
+        }
+        if (needsPrinterDetail && !checkPauseAndCancel()) {
+            const QString sysDescr = Mdns::querySnmpSysDescr(ip, 220);
+            if (!sysDescr.isEmpty()) {
+                for (ServiceInfo &svc : host.services) {
+                    if ((svc.port == 9100 || svc.port == 515 || svc.port == 631) && svc.detail.isEmpty())
+                        svc.detail = sysDescr;
+                }
+            }
+        }
+    }
+
     if (checkPauseAndCancel())
         return host;
 
@@ -265,9 +284,16 @@ HostInfo HostProber::probe(quint32 ip,
     if (checkPauseAndCancel())
         return host;
 
-    // 8. SMB Shares Enumeration (always query by IP to prevent mDNS/NetBIOS name spoofing)
-    if (options.enableShares && (host.hasService(445) || host.hasService(139))) {
-        host.shares = Shares::enumerateShares(ip, QString(), 1500, cancelFlag);
+    // 8. Network Shares & Printers Enumeration (SMB, NFS exports, Anonymous FTP, IPP)
+    if (options.enableShares) {
+        if (host.hasService(445) || host.hasService(139))
+            host.shares.append(Shares::enumerateShares(ip, QString(), 1500, cancelFlag));
+        if (!checkPauseAndCancel() && (host.hasService(2049) || host.hasService(111)))
+            host.shares.append(Shares::enumerateNfsExports(ip, 1000, cancelFlag));
+        if (!checkPauseAndCancel() && host.hasService(21))
+            host.shares.append(Shares::enumerateFtpDirectories(ip, 21, 1000, cancelFlag));
+        if (!checkPauseAndCancel() && host.hasService(631))
+            host.shares.append(Shares::enumerateIppPrinters(ip, 631, 1000, cancelFlag));
     }
 
     return host;

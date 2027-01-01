@@ -400,6 +400,68 @@ QIcon AppIcons::hostLocal()
     return cached;
 }
 
+static QIcon makeHostPrinterIcon(const QColor &borderColor,
+                                 const QColor &bodyFill,
+                                 const QColor &paperFill,
+                                 const QColor &ledColor)
+{
+    QIcon icon;
+    for (int sz : {16, 24, 32}) {
+        QPixmap px = makeCanvas(sz);
+        QPainter p(&px);
+        p.setRenderHint(QPainter::Antialiasing);
+        const qreal s = sz;
+
+        // Top paper feed sheet
+        p.setPen(QPen(borderColor, qMax(1.0, s * 0.055)));
+        p.setBrush(paperFill);
+        p.drawRoundedRect(QRectF(s * 0.27, s * 0.10, s * 0.46, s * 0.28), s * 0.04, s * 0.04);
+
+        // Printer body
+        p.setPen(QPen(borderColor, qMax(1.0, s * 0.065)));
+        p.setBrush(bodyFill);
+        p.drawRoundedRect(QRectF(s * 0.11, s * 0.33, s * 0.78, s * 0.39), s * 0.09, s * 0.09);
+
+        // Output paper tray sheet
+        p.setPen(QPen(borderColor, qMax(1.0, s * 0.055)));
+        p.setBrush(paperFill);
+        p.drawRoundedRect(QRectF(s * 0.25, s * 0.62, s * 0.50, s * 0.26), s * 0.04, s * 0.04);
+
+        // Printed line hint on output sheet
+        p.setPen(QPen(borderColor.lighter(135), qMax(1.0, s * 0.045)));
+        p.drawLine(QPointF(s * 0.34, s * 0.72), QPointF(s * 0.66, s * 0.72));
+        p.drawLine(QPointF(s * 0.34, s * 0.80), QPointF(s * 0.56, s * 0.80));
+
+        // Status LED dot on upper-right of printer body
+        p.setPen(Qt::NoPen);
+        p.setBrush(ledColor);
+        p.drawEllipse(QRectF(s * 0.68, s * 0.42, s * 0.14, s * 0.14));
+
+        icon.addPixmap(px);
+    }
+    return icon;
+}
+
+QIcon AppIcons::hostPrinterAlive()
+{
+    static const QIcon cached = makeHostPrinterIcon(
+        QColor(39, 174, 96),
+        QColor(230, 250, 238),
+        QColor(255, 255, 255),
+        QColor(46, 204, 113));
+    return cached;
+}
+
+QIcon AppIcons::hostPrinterDead()
+{
+    static const QIcon cached = makeHostPrinterIcon(
+        QColor(135, 145, 158),
+        QColor(225, 230, 236),
+        QColor(242, 244, 247),
+        QColor(168, 178, 190));
+    return cached;
+}
+
 QIcon AppIcons::router()
 {
     static const QIcon cached = []() {
@@ -1724,6 +1786,36 @@ QIcon AppIcons::hamburger()
         return icon;
     }();
     return cached;
+}
+
+QIcon AppIcons::hamburgerActive(const QColor &accentColor)
+{
+    const QColor dot = accentColor.isValid() ? accentColor : QColor(0x00, 0x78, 0xD4);
+    QIcon icon;
+    for (int sz : {16, 24, 32}) {
+        QPixmap px = makeCanvas(sz);
+        QPainter p(&px);
+        p.setRenderHint(QPainter::Antialiasing);
+        const qreal s = sz;
+
+        p.setPen(QPen(QColor(90, 165, 235), s * 0.11, Qt::SolidLine, Qt::RoundCap));
+        p.drawLine(QPointF(s * 0.16, s * 0.28), QPointF(s * 0.78, s * 0.28));
+        p.drawLine(QPointF(s * 0.16, s * 0.50), QPointF(s * 0.78, s * 0.50));
+        p.drawLine(QPointF(s * 0.16, s * 0.72), QPointF(s * 0.54, s * 0.72));
+
+        // Accent indicator badge in bottom-right corner
+        const QRectF haloRect(s * 0.54, s * 0.52, s * 0.42, s * 0.42);
+        p.setPen(Qt::NoPen);
+        p.setBrush(QColor(24, 24, 24, 210));
+        p.drawEllipse(haloRect);
+
+        const QRectF dotRect = haloRect.adjusted(s * 0.06, s * 0.06, -s * 0.06, -s * 0.06);
+        p.setBrush(dot);
+        p.drawEllipse(dotRect);
+
+        icon.addPixmap(px);
+    }
+    return icon;
 }
 
 QIcon AppIcons::info()

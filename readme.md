@@ -1,16 +1,15 @@
 # OpenIPScanner
 
-**Version:** 0.8.5
+**Version:** 0.8.6
 
 Fast, multi-threaded IPv4 network scanner for Windows and Linux built with C++17 and Qt.
 
 ## Features
 
 - Multi-threaded scanning (1–256 threads) for ranges (`192.168.1.1-254`), CIDR (`10.0.0.0/24`), comma/semicolon-separated lists, and auto-detected local subnets.
-- Host and MAC discovery via ICMP/TCP ping, ARP (`SendARP` / `/proc/net/arp` / `ip neigh`), and a built-in IEEE OUI vendor database (40,000+ prefixes).
-- Name and service probing: DNS, NetBIOS, mDNS, IPv6 address discovery (local interfaces, OS NDP cache, DNS `AAAA`, mDNS `AAAA`), SMB shares and printers, and TCP port scanning with HTTP, SSH, and FTP banner grabbing.
-- Native desktop notifications when newly discovered devices appear while minimized (after the initial scan pass), with configurable toggles in Options.
-- Direct actions: open web interfaces, SMB shares, RDP, SSH, Telnet, VNC, Wake-on-LAN, Windows remote shutdown, live ping, ping logging, and traceroute.
+- Host, MAC, and IPv6 address discovery via ICMP/TCP ping, ARP (`SendARP` / `/proc/net/arp` / `ip neigh`), NDP/DNS `AAAA`/mDNS `AAAA`, and a built-in IEEE OUI vendor database (40,000+ prefixes).
+- Name and service probing: DNS, NetBIOS, mDNS, network share discovery (SMB shares & printers, NFS exports, anonymous FTP), and TCP port scanning with HTTP, SSH, and FTP banner grabbing.
+- Direct actions: open web interfaces, SMB/NFS/FTP shares, RDP, SSH, Telnet, VNC, Wake-on-LAN, Windows remote shutdown, live ping, ping logging, and traceroute.
 - Favorites, host comments, Light/Dark themes, English/German/Dutch UI, and export to CSV, HTML, XML, and JSON.
 
 ## Dependencies

@@ -13,9 +13,11 @@
 #include "LanguageManager.h"
 #include "Launcher.h"
 #include "OuiDatabase.h"
+#include "PortProbe.h"
 #include "ResultsModel.h"
 #include "ScanOptions.h"
 #include "Scanner.h"
+#include "Shares.h"
 
 #include <QDateTime>
 #include <QFile>
@@ -57,6 +59,8 @@ private slots:
     void testLinuxDesktopIconIntegration();
     void testDesktopNotifierLogic();
     void testIpv6ResolverAndUi();
+    void testMultiProtocolSharesAndTreeGrouping();
+    void testIppAndPrinterDetection();
 };
 
 void TestOpenIPScanner::initTestCase()
@@ -1292,6 +1296,282 @@ void TestOpenIPScanner::testIpv6ResolverAndUi()
     QCOMPARE(proxy.rowCount(), 1);
     proxy.setSearchText(QStringLiteral("fe80::ffff"));
     QCOMPARE(proxy.rowCount(), 0);
+}
+
+void TestOpenIPScanner::testMultiProtocolSharesAndTreeGrouping()
+{
+    auto appendU32 = [](QByteArray &b, quint32 v) {
+        b.append(static_cast<char>((v >> 24) & 0xFF));
+        b.append(static_cast<char>((v >> 16) & 0xFF));
+        b.append(static_cast<char>((v >> 8) & 0xFF));
+        b.append(static_cast<char>(v & 0xFF));
+    };
+    auto appendXdrStr = [&appendU32](QByteArray &b, const QByteArray &s) {
+        appendU32(b, static_cast<quint32>(s.size()));
+        b.append(s);
+        while (b.size() % 4 != 0)
+            b.append('\0');
+    };
+
+    // Valid ONC-RPC MOUNT EXPORT reply with 2 exports
+    QByteArray xdr;
+    appendU32(xdr, 0x12345678); // xid
+    appendU32(xdr, 1);          // REPLY
+    appendU32(xdr, 0);          // MSG_ACCEPTED
+    appendU32(xdr, 0);          // verf flavor AUTH_NONE
+    appendU32(xdr, 0);          // verf len 0
+    appendU32(xdr, 0);          // SUCCESS
+
+    // Export 1: /volume1/media -> 192.168.1.0/24, *
+    appendU32(xdr, 1);
+    appendXdrStr(xdr, "/volume1/media");
+    appendU32(xdr, 1);
+    appendXdrStr(xdr, "192.168.1.0/24");
+    appendU32(xdr, 1);
+    appendXdrStr(xdr, "*");
+    appendU32(xdr, 0);
+
+    // Export 2: /srv/backup -> (no groups)
+    appendU32(xdr, 1);
+    appendXdrStr(xdr, "/srv/backup");
+    appendU32(xdr, 0);
+
+    // End of exports
+    appendU32(xdr, 0);
+
+    const QVector<ShareInfo> nfs = Shares::parseNfsExportReply(xdr);
+    QCOMPARE(nfs.size(), 2);
+    QCOMPARE(nfs.at(0).name, QStringLiteral("/volume1/media"));
+    QCOMPARE(nfs.at(0).remark, QStringLiteral("192.168.1.0/24, *"));
+    QCOMPARE(nfs.at(0).protocol, QStringLiteral("NFS"));
+    QCOMPARE(nfs.at(1).name, QStringLiteral("/srv/backup"));
+    QCOMPARE(nfs.at(1).remark, QString());
+    QCOMPARE(nfs.at(1).protocol, QStringLiteral("NFS"));
+
+    // Truncated / malformed payloads must safely return empty
+    QVERIFY(Shares::parseNfsExportReply(QByteArray()).isEmpty());
+    QVERIFY(Shares::parseNfsExportReply(xdr.left(xdr.size() - 5)).isEmpty());
+
+    // FTP MLSD parser (keeps only type=dir, skips cdir/pdir/file)
+    const QByteArray mlsd =
+        "type=cdir;modify=20260101000000; .\r\n"
+        "type=pdir;modify=20260101000000; ..\r\n"
+        "type=dir;modify=20260101000000; pub\r\n"
+        "type=file;size=42; readme.txt\r\n"
+        "type=dir;perm=el; images\r\n";
+    const QVector<ShareInfo> ftpMlsd = Shares::parseFtpDirectoryListing(mlsd, true);
+    QCOMPARE(ftpMlsd.size(), 2);
+    QCOMPARE(ftpMlsd.at(0).name, QStringLiteral("pub"));
+    QCOMPARE(ftpMlsd.at(0).protocol, QStringLiteral("FTP"));
+    QCOMPARE(ftpMlsd.at(1).name, QStringLiteral("images"));
+
+    // FTP NLST parser (skips . and ..)
+    const QByteArray nlst = ".\r\n..\r\ndocs\r\nbackups\r\ndocs\r\n";
+    const QVector<ShareInfo> ftpNlst = Shares::parseFtpDirectoryListing(nlst, false);
+    QCOMPARE(ftpNlst.size(), 2);
+    QCOMPARE(ftpNlst.at(0).name, QStringLiteral("docs"));
+    QCOMPARE(ftpNlst.at(1).name, QStringLiteral("backups"));
+
+    // HostInfo JSON round-trip preserves ShareInfo::protocol and defaults missing to SMB
+    HostInfo hJson;
+    hJson.ip = ipFromString(QStringLiteral("10.0.0.20"));
+    hJson.status = HostStatus::Alive;
+    hJson.shares = {
+        {QStringLiteral("Media"), QStringLiteral("SMB share"), false, QStringLiteral("SMB")},
+        {QStringLiteral("/export/data"), QStringLiteral("*"), false, QStringLiteral("NFS")},
+        {QStringLiteral("pub"), QStringLiteral("Anonymous FTP"), false, QStringLiteral("FTP")}
+    };
+    const HostInfo rt = HostInfo::fromJson(hJson.toJson());
+    QCOMPARE(rt.shares.size(), 3);
+    QCOMPARE(rt.shares.at(0).protocol, QStringLiteral("SMB"));
+    QCOMPARE(rt.shares.at(1).protocol, QStringLiteral("NFS"));
+    QCOMPARE(rt.shares.at(2).protocol, QStringLiteral("FTP"));
+
+    // ResultsModel child grouping: every detected protocol shown; ShareGroup only beneath owning protocol
+    HostInfo h;
+    h.ip = ipFromString(QStringLiteral("192.168.10.5"));
+    h.status = HostStatus::Alive;
+    h.services = {
+        {80, QStringLiteral("HTTP"), QStringLiteral("nginx")},
+        {445, QStringLiteral("SMB"), QString()},
+        {2049, QStringLiteral("NFS"), QString()},
+        {21, QStringLiteral("FTP"), QString()}
+    };
+    h.shares = {
+        {QStringLiteral("Public"), QStringLiteral("Public folder"), false, QStringLiteral("SMB")},
+        {QStringLiteral("HP"), QStringLiteral("Laser"), true, QStringLiteral("SMB")},
+        {QStringLiteral("/volume1/nas"), QStringLiteral("*"), false, QStringLiteral("NFS")}
+    };
+
+    ResultsModel model;
+    model.addOrUpdateHost(h);
+    const QModelIndex root = model.index(0, 0);
+    // Expected order: HTTP(80), SMB(445), ShareGroup(SMB), NFS(2049), ShareGroup(NFS), FTP(21)
+    QCOMPARE(model.rowCount(root), 6);
+
+    auto childType = [&](const QAbstractItemModel &m, const QModelIndex &p, int r) {
+        return m.index(r, 0, p).data(ResultsModel::ItemTypeRole).toInt();
+    };
+    auto childPort = [&](const QAbstractItemModel &m, const QModelIndex &p, int r) {
+        return m.index(r, 0, p).data(ResultsModel::ServicePortRole).toInt();
+    };
+    auto childProto = [&](const QAbstractItemModel &m, const QModelIndex &p, int r) {
+        return m.index(r, 0, p).data(ResultsModel::ShareProtocolRole).toString();
+    };
+
+    QCOMPARE(childType(model, root, 0), static_cast<int>(ModelItemType::Service));
+    QCOMPARE(childPort(model, root, 0), 80);
+    QCOMPARE(childType(model, root, 1), static_cast<int>(ModelItemType::Service));
+    QCOMPARE(childPort(model, root, 1), 445);
+    QCOMPARE(childType(model, root, 2), static_cast<int>(ModelItemType::ShareGroup));
+    QCOMPARE(childProto(model, root, 2), QStringLiteral("SMB"));
+    QCOMPARE(model.index(2, 0, root).data(ResultsModel::ShareListRole).value<QVector<ShareInfo>>().size(), 2);
+    QCOMPARE(childType(model, root, 3), static_cast<int>(ModelItemType::Service));
+    QCOMPARE(childPort(model, root, 3), 2049);
+    QCOMPARE(childType(model, root, 4), static_cast<int>(ModelItemType::ShareGroup));
+    QCOMPARE(childProto(model, root, 4), QStringLiteral("NFS"));
+    QCOMPARE(model.index(4, 0, root).data(ResultsModel::ShareListRole).value<QVector<ShareInfo>>().size(), 1);
+    QCOMPARE(childType(model, root, 5), static_cast<int>(ModelItemType::Service));
+    QCOMPARE(childPort(model, root, 5), 21);
+
+    // HostFilterProxy preserves exact child order in both Ascending and Descending sort
+    HostFilterProxy proxy;
+    proxy.setSourceModel(&model);
+    for (const Qt::SortOrder order : {Qt::AscendingOrder, Qt::DescendingOrder}) {
+        proxy.sort(ResultsModel::ColName, order);
+        const QModelIndex pRoot = proxy.index(0, 0);
+        QCOMPARE(proxy.rowCount(pRoot), 6);
+        QCOMPARE(childPort(proxy, pRoot, 0), 80);
+        QCOMPARE(childPort(proxy, pRoot, 1), 445);
+        QCOMPARE(childType(proxy, pRoot, 2), static_cast<int>(ModelItemType::ShareGroup));
+        QCOMPARE(childProto(proxy, pRoot, 2), QStringLiteral("SMB"));
+        QCOMPARE(childPort(proxy, pRoot, 3), 2049);
+        QCOMPARE(childType(proxy, pRoot, 4), static_cast<int>(ModelItemType::ShareGroup));
+        QCOMPARE(childProto(proxy, pRoot, 4), QStringLiteral("NFS"));
+        QCOMPARE(childPort(proxy, pRoot, 5), 21);
+    }
+
+    // Protocol search matches shares by protocol name
+    proxy.setSearchText(QStringLiteral("NFS"));
+    QCOMPARE(proxy.rowCount(), 1);
+}
+
+void TestOpenIPScanner::testIppAndPrinterDetection()
+{
+    auto appendU16 = [](QByteArray &b, quint16 v) {
+        b.append(static_cast<char>((v >> 8) & 0xFF));
+        b.append(static_cast<char>(v & 0xFF));
+    };
+    auto appendU32 = [](QByteArray &b, quint32 v) {
+        b.append(static_cast<char>((v >> 24) & 0xFF));
+        b.append(static_cast<char>((v >> 16) & 0xFF));
+        b.append(static_cast<char>((v >> 8) & 0xFF));
+        b.append(static_cast<char>(v & 0xFF));
+    };
+    auto appendAttr = [&appendU16](QByteArray &b, char tag, const QByteArray &name, const QByteArray &val) {
+        b.append(tag);
+        appendU16(b, static_cast<quint16>(name.size()));
+        b.append(name);
+        appendU16(b, static_cast<quint16>(val.size()));
+        b.append(val);
+    };
+
+    // Valid binary IPP 1.1 response containing 2 printer-attributes groups
+    QByteArray ipp;
+    ipp.append(char(0x01)); ipp.append(char(0x01)); // version 1.1
+    appendU16(ipp, 0x0000);                         // successful-ok
+    appendU32(ipp, 1);                              // request-id
+    ipp.append(char(0x01));                         // operation-attributes-tag
+    appendAttr(ipp, char(0x47), "attributes-charset", "utf-8");
+    appendAttr(ipp, char(0x48), "attributes-natural-language", "en");
+
+    // Printer 1
+    ipp.append(char(0x04)); // printer-attributes-tag
+    appendAttr(ipp, char(0x42), "printer-name", "Office_LaserJet");
+    appendAttr(ipp, char(0x41), "printer-make-and-model", "HP LaserJet Pro M404");
+    appendAttr(ipp, char(0x41), "printer-info", "Room 201");
+
+    // Printer 2
+    ipp.append(char(0x04));
+    appendAttr(ipp, char(0x42), "printer-name", "Color_Inkjet");
+    appendAttr(ipp, char(0x41), "printer-make-and-model", "Canon MAXIFY");
+
+    ipp.append(char(0x03)); // end-of-attributes-tag
+
+    const QVector<ShareInfo> printers = Shares::parseIppPrintersResponse(ipp);
+    QCOMPARE(printers.size(), 2);
+    QCOMPARE(printers.at(0).name, QStringLiteral("Office_LaserJet"));
+    QCOMPARE(printers.at(0).remark, QStringLiteral("HP LaserJet Pro M404 — Room 201"));
+    QCOMPARE(printers.at(0).printer, true);
+    QCOMPARE(printers.at(0).protocol, QStringLiteral("IPP"));
+    QCOMPARE(printers.at(1).name, QStringLiteral("Color_Inkjet"));
+    QCOMPARE(printers.at(1).remark, QStringLiteral("Canon MAXIFY"));
+    QCOMPARE(printers.at(1).printer, true);
+    QCOMPARE(printers.at(1).protocol, QStringLiteral("IPP"));
+
+    // Truncated & error-status IPP payloads must safely return empty
+    QVERIFY(Shares::parseIppPrintersResponse(QByteArray()).isEmpty());
+    QVERIFY(Shares::parseIppPrintersResponse(ipp.left(ipp.size() - 6)).isEmpty());
+    QByteArray ippErr = ipp;
+    ippErr[2] = char(0x04);
+    ippErr[3] = char(0x06); // client-error-not-found
+    QVERIFY(Shares::parseIppPrintersResponse(ippErr).isEmpty());
+
+    // HostInfo::isPrinter() across all supported printer signals
+    HostInfo regular;
+    regular.ip = ipFromString(QStringLiteral("10.0.0.1"));
+    regular.status = HostStatus::Alive;
+    regular.services = {{80, QStringLiteral("HTTP"), QString()}, {445, QStringLiteral("SMB"), QString()}};
+    regular.shares = {{QStringLiteral("Data"), QString(), false, QStringLiteral("SMB")}};
+    QVERIFY(!regular.isPrinter());
+
+    for (const quint16 port : {quint16(515), quint16(631), quint16(9100)}) {
+        HostInfo p;
+        p.ip = ipFromString(QStringLiteral("10.0.0.2"));
+        p.status = HostStatus::Alive;
+        p.services = {{port, PortProbe::serviceNameForPort(port), QString()}};
+        QVERIFY(p.isPrinter());
+    }
+
+    HostInfo smbPrinter;
+    smbPrinter.ip = ipFromString(QStringLiteral("10.0.0.3"));
+    smbPrinter.status = HostStatus::Alive;
+    smbPrinter.services = {{445, QStringLiteral("SMB"), QString()}};
+    smbPrinter.shares = {{QStringLiteral("HP_Shared"), QStringLiteral("Laser"), true, QStringLiteral("SMB")}};
+    QVERIFY(smbPrinter.isPrinter());
+
+    // ResultsModel groups IPP printers under Service(631) and keeps empty Service(631) plain
+    HostInfo cupsHost;
+    cupsHost.ip = ipFromString(QStringLiteral("10.0.0.4"));
+    cupsHost.status = HostStatus::Alive;
+    cupsHost.services = {{631, QStringLiteral("IPP (Printer)"), QStringLiteral("CUPS")}};
+    cupsHost.shares = printers;
+
+    HostInfo rawPrinter;
+    rawPrinter.ip = ipFromString(QStringLiteral("10.0.0.5"));
+    rawPrinter.status = HostStatus::Alive;
+    rawPrinter.services = {{631, QStringLiteral("IPP (Printer)"), QString()},
+                           {9100, QStringLiteral("RAW (Printer)"), QString()}};
+
+    ResultsModel model;
+    model.setHosts({cupsHost, rawPrinter});
+
+    const QModelIndex cupsRoot = model.index(0, 0);
+    QCOMPARE(model.rowCount(cupsRoot), 2);
+    QCOMPARE(model.index(0, 0, cupsRoot).data(ResultsModel::ServicePortRole).toInt(), 631);
+    QCOMPARE(model.index(1, 0, cupsRoot).data(ResultsModel::ItemTypeRole).toInt(),
+             static_cast<int>(ModelItemType::ShareGroup));
+    QCOMPARE(model.index(1, 0, cupsRoot).data(ResultsModel::ShareProtocolRole).toString(),
+             QStringLiteral("IPP"));
+    QVERIFY(!model.index(0, ResultsModel::ColStatus).data(Qt::DecorationRole).value<QIcon>().isNull());
+    QVERIFY(model.index(0, ResultsModel::ColStatus).data(Qt::ToolTipRole).toString().contains(QStringLiteral("Printer")));
+
+    const QModelIndex rawRoot = model.index(1, 0);
+    QCOMPARE(model.rowCount(rawRoot), 2);
+    QCOMPARE(model.index(0, 0, rawRoot).data(ResultsModel::ItemTypeRole).toInt(),
+             static_cast<int>(ModelItemType::Service));
+    QCOMPARE(model.index(1, 0, rawRoot).data(ResultsModel::ItemTypeRole).toInt(),
+             static_cast<int>(ModelItemType::Service));
 }
 
 QTEST_MAIN(TestOpenIPScanner)

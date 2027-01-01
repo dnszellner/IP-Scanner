@@ -35,6 +35,11 @@
   </provides>
   <content_rating type="oars-1.1" />
   <releases>
+    <release version="0.8.6" date="2027-01-01">
+      <description>
+        <p>OpenIPScanner 0.8.6: added NFS export, anonymous FTP, and binary IPP printer discovery (plus LPD/RAW ports 515/9100, SNMP sysDescr model lookup, and dedicated printer host icons), displayed discovered shares and printers as polished, indented button rows with accent-color hover beneath each owning protocol, renamed the third menu to Extras (fixing Linux Global Menu &amp;&amp;&amp; artifacts), ignored WinSCP when auto-detecting the Windows ssh:// terminal handler, fixed Flatpak/AppImage host tool execution for smbclient/ip/ping and share URL opening, and fixed a CMake CMP0057 issue in the Windows NSIS manifest script.</p>
+      </description>
+    </release>
     <release version="0.8.5" date="2026-12-26">
       <description>
         <p>OpenIPScanner 0.8.5: added IPv6 address column and multi-layered discovery (NDP, DNS AAAA, mDNS AAAA) with search/export/copy support, added native cross-platform desktop notifications while minimized, added Settings toggles for IPv6 and notifications, enabled all options by default on first run, hid undetected remote client presets, and restored balanced Windows/Linux UI padding.</p>

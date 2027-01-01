@@ -275,7 +275,7 @@ MdnsInfo Mdns::queryLlmnr(quint32 ip, int timeoutMs, bool isLocalSubnet)
                               false);
 }
 
-QString Mdns::querySnmpSysName(quint32 ip, int timeoutMs)
+static QString querySnmpOctetStringOid(quint32 ip, unsigned char oidLastByte, int timeoutMs, int maxLen)
 {
     QUdpSocket socket;
     if (!socket.bind(QHostAddress::AnyIPv4, 0))
@@ -287,7 +287,7 @@ QString Mdns::querySnmpSysName(quint32 ip, int timeoutMs)
     const unsigned char r2 = static_cast<unsigned char>((reqId >> 8) & 0xFF);
     const unsigned char r3 = static_cast<unsigned char>(reqId & 0xFF);
 
-    // SNMPv2c GetRequest (community: "public", OID: 1.3.6.1.2.1.1.5.0 = sysName.0)
+    // SNMPv2c GetRequest (community: "public", OID: 1.3.6.1.2.1.1.<oidLastByte>.0)
     const unsigned char packetBytes[43] = {
         0x30, 0x29,
         0x02, 0x01, 0x01,                               // version: v2c (1)
@@ -298,7 +298,7 @@ QString Mdns::querySnmpSysName(quint32 ip, int timeoutMs)
         0x02, 0x01, 0x00,                               // error-index: 0
         0x30, 0x0E,                                     // variable-bindings
         0x30, 0x0C,
-        0x06, 0x08, 0x2B, 0x06, 0x01, 0x02, 0x01, 0x01, 0x05, 0x00, // 1.3.6.1.2.1.1.5.0
+        0x06, 0x08, 0x2B, 0x06, 0x01, 0x02, 0x01, 0x01, oidLastByte, 0x00,
         0x05, 0x00                                      // NULL
     };
 
@@ -306,7 +306,8 @@ QString Mdns::querySnmpSysName(quint32 ip, int timeoutMs)
     if (socket.writeDatagram(reinterpret_cast<const char *>(packetBytes), sizeof(packetBytes), target, 161) <= 0)
         return QString();
 
-    static const QByteArray sysNameOid("\x06\x08\x2B\x06\x01\x02\x01\x01\x05\x00", 10);
+    const char oidBytes[10] = {0x06, 0x08, 0x2B, 0x06, 0x01, 0x02, 0x01, 0x01, static_cast<char>(oidLastByte), 0x00};
+    const QByteArray targetOid(oidBytes, 10);
     QByteArray reqIdSeq;
     reqIdSeq.append(char(0x02));
     reqIdSeq.append(char(0x04));
@@ -346,11 +347,11 @@ QString Mdns::querySnmpSysName(quint32 ip, int timeoutMs)
             if (sender.toIPv4Address() != ip || !candidate.contains(reqIdSeq))
                 continue;
 
-            const int oidPos = candidate.indexOf(sysNameOid);
+            const int oidPos = candidate.indexOf(targetOid);
             if (oidPos < 0)
                 continue;
 
-            int valPos = oidPos + sysNameOid.size();
+            int valPos = oidPos + targetOid.size();
             if (valPos + 2 > candidate.size())
                 continue;
 
@@ -370,13 +371,24 @@ QString Mdns::querySnmpSysName(quint32 ip, int timeoutMs)
             if (valLen <= 0 || valPos + valLen > candidate.size())
                 continue;
 
-            const QString sysName = sanitizePrintable(QString::fromUtf8(candidate.constData() + valPos, valLen));
-            if (!sysName.isEmpty() && sysName != ipToString(ip))
-                return sysName;
+            const QString val = sanitizeNetworkText(QString::fromUtf8(candidate.constData() + valPos, valLen), maxLen);
+            if (!val.isEmpty())
+                return val;
         }
     }
 
     return QString();
+}
+
+QString Mdns::querySnmpSysName(quint32 ip, int timeoutMs)
+{
+    const QString sysName = querySnmpOctetStringOid(ip, 0x05, timeoutMs, 253);
+    return (!sysName.isEmpty() && sysName != ipToString(ip)) ? sysName : QString();
+}
+
+QString Mdns::querySnmpSysDescr(quint32 ip, int timeoutMs)
+{
+    return querySnmpOctetStringOid(ip, 0x01, timeoutMs, 120);
 }
 
 static QByteArray buildAaaaQueryPacket(const QString &fqdn, quint16 txId, quint16 qclass)

@@ -9,8 +9,10 @@
 #include "NetworkInfo.h"
 #include "OuiDatabase.h"
 #include "SettingsDialog.h"
+#include "ShareButtonsDelegate.h"
 #include "ShutdownDialog.h"
 #include "ThemeManager.h"
+#include "ThemeSupport.h"
 #include "WakeOnLan.h"
 
 #include <QActionGroup>
@@ -25,6 +27,9 @@
 #include <QMenu>
 #include <QMenuBar>
 #include <QMessageBox>
+#include <QPainter>
+#include <QPaintEvent>
+#include <QPolygonF>
 #include <QSettings>
 #include <QShortcut>
 #include <QStatusBar>
@@ -36,6 +41,97 @@
 
 namespace {
 
+QColor resolveUiAccentColor(const QPalette &palette)
+{
+    const bool dark = palette.color(QPalette::Base).lightness() < 128;
+#ifdef Q_OS_WIN
+    const QColor winAccent = ThemeSupport::queryWindowsAccentColor(dark);
+    if (winAccent.isValid())
+        return winAccent;
+#else
+    Q_UNUSED(dark);
+#endif
+    const QColor hl = palette.color(QPalette::Highlight);
+    return hl.isValid() ? hl : QColor(0x00, 0x78, 0xD4);
+}
+
+/// Overflow menu that draws a crisp trailing checkmark on checked actions
+/// (which carry leading icons and would otherwise hide their checked indicator).
+class OverflowMenu final : public QMenu
+{
+public:
+    explicit OverflowMenu(QWidget *parent = nullptr)
+        : QMenu(parent)
+    {
+    }
+
+protected:
+    void paintEvent(QPaintEvent *event) override
+    {
+        QMenu::paintEvent(event);
+
+        QPainter painter(this);
+        painter.setRenderHint(QPainter::Antialiasing, true);
+
+        const QPalette pal = palette();
+        const QColor accent = resolveUiAccentColor(pal);
+        const QAction *active = activeAction();
+#ifdef Q_OS_WIN
+        const bool solidHoverSelection = (ThemeManager::instance().styleMode() == StyleMode::Fusion);
+#else
+        const bool solidHoverSelection = true;
+#endif
+
+        for (QAction *act : actions()) {
+            if (!act || !act->isVisible() || !act->isCheckable() || !act->isChecked())
+                continue;
+            const QRect r = actionGeometry(act);
+            if (!r.isValid())
+                continue;
+
+            QColor checkColor = accent;
+            if (active == act && solidHoverSelection)
+                checkColor = pal.color(QPalette::HighlightedText);
+
+            const int checkSize = 12;
+            const qreal cx = r.right() - 12.0 - checkSize;
+            const qreal cy = r.top() + (r.height() - checkSize) / 2.0;
+
+            painter.setPen(QPen(checkColor, 2.0, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+            QPolygonF checkPoly;
+            checkPoly << QPointF(cx + 1.5, cy + 6.5)
+                      << QPointF(cx + 4.8, cy + 10.0)
+                      << QPointF(cx + 11.0, cy + 2.5);
+            painter.drawPolyline(checkPoly);
+        }
+    }
+};
+
+void syncShareGroupSpans(QTreeView *tree, const QAbstractItemModel *proxy, const QModelIndex &hostProxyIdx)
+{
+    if (!tree || !proxy || !hostProxyIdx.isValid())
+        return;
+    const int childCount = proxy->rowCount(hostProxyIdx);
+    for (int r = 0; r < childCount; ++r) {
+        const QModelIndex childIdx = proxy->index(r, 0, hostProxyIdx);
+        const bool isGroup = childIdx.data(ResultsModel::ItemTypeRole).toInt()
+            == static_cast<int>(ModelItemType::ShareGroup);
+        tree->setFirstColumnSpanned(r, hostProxyIdx, isGroup);
+    }
+}
+
+void syncAllShareGroupSpans(QTreeView *tree, const QAbstractItemModel *proxy)
+{
+    if (!tree || !proxy)
+        return;
+    const int rows = proxy->rowCount();
+    for (int r = 0; r < rows; ++r) {
+        const QModelIndex hostIdx = proxy->index(r, 0);
+        if (tree->isExpanded(hostIdx))
+            syncShareGroupSpans(tree, proxy, hostIdx);
+    }
+}
+
 /// Shared look and behaviour of the host trees (Results and Favorites tabs).
 void configureHostTree(QTreeView *tree, HostFilterProxy *proxy)
 {
@@ -45,6 +141,7 @@ void configureHostTree(QTreeView *tree, HostFilterProxy *proxy)
     tree->setSortingEnabled(true);
     tree->setAllColumnsShowFocus(true);
     tree->setExpandsOnDoubleClick(false);
+    tree->setMouseTracking(true);
     tree->setContextMenuPolicy(Qt::CustomContextMenu);
 
     QHeaderView *header = tree->header();
@@ -59,6 +156,26 @@ void configureHostTree(QTreeView *tree, HostFilterProxy *proxy)
     header->resizeSection(ResultsModel::ColComments, 180);
 
     tree->sortByColumn(ResultsModel::ColIp, Qt::AscendingOrder);
+
+    QObject::connect(tree, &QTreeView::expanded, tree, [tree, proxy](const QModelIndex &idx) {
+        syncShareGroupSpans(tree, proxy, idx);
+    });
+    QObject::connect(proxy, &QAbstractItemModel::rowsInserted, tree, [tree, proxy](const QModelIndex &parent, int, int) {
+        if (parent.isValid())
+            syncShareGroupSpans(tree, proxy, parent);
+    });
+    QObject::connect(proxy, &QAbstractItemModel::modelReset, tree, [tree, proxy]() {
+        syncAllShareGroupSpans(tree, proxy);
+    });
+    QObject::connect(proxy, &QAbstractItemModel::layoutChanged, tree, [tree, proxy]() {
+        syncAllShareGroupSpans(tree, proxy);
+    });
+    QObject::connect(header, &QHeaderView::sectionResized, tree, [tree]() {
+        tree->doItemsLayout();
+    });
+    QObject::connect(header, &QHeaderView::sectionMoved, tree, [tree]() {
+        tree->doItemsLayout();
+    });
 }
 
 void enrichHostMetadata(HostInfo &h)
@@ -221,6 +338,10 @@ void MainWindow::setupUi()
     m_resultsProxy = new HostFilterProxy(this);
     m_resultsProxy->setSourceModel(m_resultsModel);
     configureHostTree(m_resultsTree, m_resultsProxy);
+    auto *resDelegate = new ShareButtonsDelegate(m_resultsTree);
+    m_resultsTree->setItemDelegate(resDelegate);
+    resDelegate->attachToView(m_resultsTree);
+    connect(resDelegate, &ShareButtonsDelegate::shareClicked, this, &MainWindow::onShareButtonClicked);
 
     connect(m_resultsTree, &QTreeView::doubleClicked, this, &MainWindow::onTreeDoubleClicked);
     connect(m_resultsTree, &QTreeView::customContextMenuRequested, this, &MainWindow::onTreeContextMenu);
@@ -233,6 +354,10 @@ void MainWindow::setupUi()
     m_favoritesProxy = new HostFilterProxy(this);
     m_favoritesProxy->setSourceModel(m_favoritesModel);
     configureHostTree(m_favoritesTree, m_favoritesProxy);
+    auto *favDelegate = new ShareButtonsDelegate(m_favoritesTree);
+    m_favoritesTree->setItemDelegate(favDelegate);
+    favDelegate->attachToView(m_favoritesTree);
+    connect(favDelegate, &ShareButtonsDelegate::shareClicked, this, &MainWindow::onShareButtonClicked);
 
     connect(m_favoritesTree, &QTreeView::doubleClicked, this, &MainWindow::onTreeDoubleClicked);
     connect(m_favoritesTree, &QTreeView::customContextMenuRequested, this, &MainWindow::onTreeContextMenu);
@@ -407,7 +532,7 @@ void MainWindow::setupToolBar()
     m_statusFilterAction = m_toolBar->addWidget(m_statusFilterCombo);
 
     // Hamburger / Overflow menu button (shown only when items overflow)
-    m_overflowMenu = new QMenu(this);
+    m_overflowMenu = new OverflowMenu(this);
     connect(m_overflowMenu, &QMenu::aboutToShow, this, &MainWindow::populateOverflowMenu);
 
     m_hamburgerBtn = new QToolButton(this);
@@ -531,6 +656,10 @@ void MainWindow::resizeEvent(QResizeEvent *event)
 {
     QMainWindow::resizeEvent(event);
     updateToolbarOverflow();
+    if (m_resultsTree)
+        m_resultsTree->doItemsLayout();
+    if (m_favoritesTree)
+        m_favoritesTree->doItemsLayout();
 }
 
 void MainWindow::changeEvent(QEvent *event)
@@ -538,6 +667,8 @@ void MainWindow::changeEvent(QEvent *event)
     QMainWindow::changeEvent(event);
     if (event->type() == QEvent::WindowStateChange && !isMinimized() && m_notifier) {
         m_notifier->onWindowRestored();
+    } else if (event->type() == QEvent::PaletteChange || event->type() == QEvent::StyleChange) {
+        updateHamburgerIndicator();
     }
 }
 
@@ -677,6 +808,7 @@ void MainWindow::updateToolbarOverflow()
     m_hamburgerAction->setVisible(anyOverflow);
     if (m_hamburgerBtn)
         m_hamburgerBtn->setVisible(anyOverflow);
+    updateHamburgerIndicator();
 
     // Never allow the window to become narrower than the essential toolbar (Scan, range, hamburger),
     // otherwise Qt would push the hamburger into its own hidden extension area.
@@ -686,6 +818,18 @@ void MainWindow::updateToolbarOverflow()
         if (minimumWidth() != minW)
             setMinimumWidth(minW);
     }
+}
+
+void MainWindow::updateHamburgerIndicator()
+{
+    if (!m_hamburgerBtn)
+        return;
+    const bool contInOverflow = m_continuousAction
+        && !m_continuousAction->isVisible()
+        && m_continuousAction->isChecked();
+    m_hamburgerBtn->setIcon(contInOverflow
+        ? AppIcons::hamburgerActive(resolveUiAccentColor(palette()))
+        : AppIcons::hamburger());
 }
 
 void MainWindow::populateOverflowMenu()
@@ -951,6 +1095,7 @@ void MainWindow::onContinuousToggled(bool enabled)
     m_scanner.setContinuous(enabled);
     if (m_fileContinuousAction && m_fileContinuousAction->isChecked() != enabled)
         m_fileContinuousAction->setChecked(enabled);
+    updateHamburgerIndicator();
     updateAccessibleTexts();
 }
 
@@ -1242,6 +1387,8 @@ void MainWindow::onTreeDoubleClicked(const QModelIndex &proxyIndex)
         case 80: case 8080: Launcher::openHttp(host.ip, port); return;
         case 443: case 8443: Launcher::openHttps(host.ip, port); return;
         case 21: Launcher::openFtp(host.ip, port); return;
+        case 139: case 445: Launcher::exploreShares(host.ip); return;
+        case 631: Launcher::openHttp(host.ip, port); return;
         case 3389:
             if (!Launcher::launchRdp(host.ip, port))
                 QMessageBox::warning(this, tr("Remote Desktop (RDP)"), tr("No compatible RDP client was found on this system."));
@@ -1262,7 +1409,11 @@ void MainWindow::onTreeDoubleClicked(const QModelIndex &proxyIndex)
         }
     }
 
-    // Double-clicked on a share
+    // ShareGroup button rows handle single-click on individual chips directly
+    if (itemType == static_cast<int>(ModelItemType::ShareGroup))
+        return;
+
+    // Double-clicked on a legacy single share row
     if (itemType == static_cast<int>(ModelItemType::Share)) {
         const QString shareName = srcIdx.data(ResultsModel::ShareNameRole).toString();
         Launcher::exploreShares(host.ip, shareName);
@@ -1273,6 +1424,21 @@ void MainWindow::onTreeDoubleClicked(const QModelIndex &proxyIndex)
     const QModelIndex rootProxyIdx = proxyIndex.siblingAtColumn(0);
     if (proxy->hasChildren(rootProxyIdx))
         tree->setExpanded(rootProxyIdx, !tree->isExpanded(rootProxyIdx));
+}
+
+void MainWindow::onShareButtonClicked(const HostInfo &host, const ShareInfo &share)
+{
+    if (host.ip == 0)
+        return;
+    if (Launcher::openShare(host.ip, share))
+        return;
+
+    if (share.protocol.compare(QLatin1String("NFS"), Qt::CaseInsensitive) == 0) {
+        const QString exportSpec = QStringLiteral("%1:%2").arg(host.ipString(), share.name);
+        QApplication::clipboard()->setText(exportSpec);
+        if (m_statusLabel)
+            m_statusLabel->setText(tr("Copied NFS export path to clipboard: %1").arg(exportSpec));
+    }
 }
 
 void MainWindow::onTreeContextMenu(const QPoint &pos)
@@ -1314,7 +1480,9 @@ void MainWindow::onTreeContextMenu(const QPoint &pos)
     auto *copyMenu = menu.addMenu(AppIcons::copy(), tr("&Copy"));
     const QIcon statusIcon = host.isLocalMachine
         ? AppIcons::hostLocal()
-        : (host.status == HostStatus::Alive ? AppIcons::hostAlive() : AppIcons::hostDead());
+        : (host.isPrinter()
+            ? (host.status == HostStatus::Alive ? AppIcons::hostPrinterAlive() : AppIcons::hostPrinterDead())
+            : (host.status == HostStatus::Alive ? AppIcons::hostAlive() : AppIcons::hostDead()));
     addCopyColumnAction(copyMenu, statusIcon, tr("Copy &Status"), ResultsModel::ColStatus);
     addCopyColumnAction(copyMenu, AppIcons::info(), tr("Copy &Name"), ResultsModel::ColName);
     addCopyColumnAction(copyMenu, AppIcons::hostLocal(), tr("Copy &IP"), ResultsModel::ColIp);
