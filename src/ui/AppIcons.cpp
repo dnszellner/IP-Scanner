@@ -1788,6 +1788,36 @@ QIcon AppIcons::hamburger()
     return cached;
 }
 
+QIcon AppIcons::hamburgerActive(const QColor &accentColor)
+{
+    const QColor dot = accentColor.isValid() ? accentColor : QColor(0x00, 0x78, 0xD4);
+    QIcon icon;
+    for (int sz : {16, 24, 32}) {
+        QPixmap px = makeCanvas(sz);
+        QPainter p(&px);
+        p.setRenderHint(QPainter::Antialiasing);
+        const qreal s = sz;
+
+        p.setPen(QPen(QColor(90, 165, 235), s * 0.11, Qt::SolidLine, Qt::RoundCap));
+        p.drawLine(QPointF(s * 0.16, s * 0.28), QPointF(s * 0.78, s * 0.28));
+        p.drawLine(QPointF(s * 0.16, s * 0.50), QPointF(s * 0.78, s * 0.50));
+        p.drawLine(QPointF(s * 0.16, s * 0.72), QPointF(s * 0.54, s * 0.72));
+
+        // Accent indicator badge in bottom-right corner
+        const QRectF haloRect(s * 0.54, s * 0.52, s * 0.42, s * 0.42);
+        p.setPen(Qt::NoPen);
+        p.setBrush(QColor(24, 24, 24, 210));
+        p.drawEllipse(haloRect);
+
+        const QRectF dotRect = haloRect.adjusted(s * 0.06, s * 0.06, -s * 0.06, -s * 0.06);
+        p.setBrush(dot);
+        p.drawEllipse(dotRect);
+
+        icon.addPixmap(px);
+    }
+    return icon;
+}
+
 QIcon AppIcons::info()
 {
     static const QIcon cached = []() {

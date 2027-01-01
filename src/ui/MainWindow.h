@@ -104,6 +104,7 @@ private:
     void retranslateUi();
     void updateAccessibleTexts();
     void updateToolbarOverflow();
+    void updateHamburgerIndicator();
     void updateIpRangeWidth();
     void populateOverflowMenu();
     void updateCounters();

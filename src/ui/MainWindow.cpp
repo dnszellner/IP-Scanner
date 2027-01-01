@@ -12,6 +12,7 @@
 #include "ShareButtonsDelegate.h"
 #include "ShutdownDialog.h"
 #include "ThemeManager.h"
+#include "ThemeSupport.h"
 #include "WakeOnLan.h"
 
 #include <QActionGroup>
@@ -26,6 +27,9 @@
 #include <QMenu>
 #include <QMenuBar>
 #include <QMessageBox>
+#include <QPainter>
+#include <QPaintEvent>
+#include <QPolygonF>
 #include <QSettings>
 #include <QShortcut>
 #include <QStatusBar>
@@ -36,6 +40,72 @@
 #include <QWidgetAction>
 
 namespace {
+
+QColor resolveUiAccentColor(const QPalette &palette)
+{
+    const bool dark = palette.color(QPalette::Base).lightness() < 128;
+#ifdef Q_OS_WIN
+    const QColor winAccent = ThemeSupport::queryWindowsAccentColor(dark);
+    if (winAccent.isValid())
+        return winAccent;
+#else
+    Q_UNUSED(dark);
+#endif
+    const QColor hl = palette.color(QPalette::Highlight);
+    return hl.isValid() ? hl : QColor(0x00, 0x78, 0xD4);
+}
+
+/// Overflow menu that draws a crisp trailing checkmark on checked actions
+/// (which carry leading icons and would otherwise hide their checked indicator).
+class OverflowMenu final : public QMenu
+{
+public:
+    explicit OverflowMenu(QWidget *parent = nullptr)
+        : QMenu(parent)
+    {
+    }
+
+protected:
+    void paintEvent(QPaintEvent *event) override
+    {
+        QMenu::paintEvent(event);
+
+        QPainter painter(this);
+        painter.setRenderHint(QPainter::Antialiasing, true);
+
+        const QPalette pal = palette();
+        const QColor accent = resolveUiAccentColor(pal);
+        const QAction *active = activeAction();
+#ifdef Q_OS_WIN
+        const bool solidHoverSelection = (ThemeManager::instance().styleMode() == StyleMode::Fusion);
+#else
+        const bool solidHoverSelection = true;
+#endif
+
+        for (QAction *act : actions()) {
+            if (!act || !act->isVisible() || !act->isCheckable() || !act->isChecked())
+                continue;
+            const QRect r = actionGeometry(act);
+            if (!r.isValid())
+                continue;
+
+            QColor checkColor = accent;
+            if (active == act && solidHoverSelection)
+                checkColor = pal.color(QPalette::HighlightedText);
+
+            const int checkSize = 12;
+            const qreal cx = r.right() - 12.0 - checkSize;
+            const qreal cy = r.top() + (r.height() - checkSize) / 2.0;
+
+            painter.setPen(QPen(checkColor, 2.0, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+            QPolygonF checkPoly;
+            checkPoly << QPointF(cx + 1.5, cy + 6.5)
+                      << QPointF(cx + 4.8, cy + 10.0)
+                      << QPointF(cx + 11.0, cy + 2.5);
+            painter.drawPolyline(checkPoly);
+        }
+    }
+};
 
 void syncShareGroupSpans(QTreeView *tree, const QAbstractItemModel *proxy, const QModelIndex &hostProxyIdx)
 {
@@ -462,7 +532,7 @@ void MainWindow::setupToolBar()
     m_statusFilterAction = m_toolBar->addWidget(m_statusFilterCombo);
 
     // Hamburger / Overflow menu button (shown only when items overflow)
-    m_overflowMenu = new QMenu(this);
+    m_overflowMenu = new OverflowMenu(this);
     connect(m_overflowMenu, &QMenu::aboutToShow, this, &MainWindow::populateOverflowMenu);
 
     m_hamburgerBtn = new QToolButton(this);
@@ -597,6 +667,8 @@ void MainWindow::changeEvent(QEvent *event)
     QMainWindow::changeEvent(event);
     if (event->type() == QEvent::WindowStateChange && !isMinimized() && m_notifier) {
         m_notifier->onWindowRestored();
+    } else if (event->type() == QEvent::PaletteChange || event->type() == QEvent::StyleChange) {
+        updateHamburgerIndicator();
     }
 }
 
@@ -736,6 +808,7 @@ void MainWindow::updateToolbarOverflow()
     m_hamburgerAction->setVisible(anyOverflow);
     if (m_hamburgerBtn)
         m_hamburgerBtn->setVisible(anyOverflow);
+    updateHamburgerIndicator();
 
     // Never allow the window to become narrower than the essential toolbar (Scan, range, hamburger),
     // otherwise Qt would push the hamburger into its own hidden extension area.
@@ -745,6 +818,18 @@ void MainWindow::updateToolbarOverflow()
         if (minimumWidth() != minW)
             setMinimumWidth(minW);
     }
+}
+
+void MainWindow::updateHamburgerIndicator()
+{
+    if (!m_hamburgerBtn)
+        return;
+    const bool contInOverflow = m_continuousAction
+        && !m_continuousAction->isVisible()
+        && m_continuousAction->isChecked();
+    m_hamburgerBtn->setIcon(contInOverflow
+        ? AppIcons::hamburgerActive(resolveUiAccentColor(palette()))
+        : AppIcons::hamburger());
 }
 
 void MainWindow::populateOverflowMenu()
@@ -1010,6 +1095,7 @@ void MainWindow::onContinuousToggled(bool enabled)
     m_scanner.setContinuous(enabled);
     if (m_fileContinuousAction && m_fileContinuousAction->isChecked() != enabled)
         m_fileContinuousAction->setChecked(enabled);
+    updateHamburgerIndicator();
     updateAccessibleTexts();
 }
 

@@ -81,6 +81,7 @@ public:
     static QIcon license();
     static QIcon qtLogo();
     static QIcon hamburger();
+    static QIcon hamburgerActive(const QColor &accentColor);
     static QIcon info();
     static QIcon copy();
     static QIcon comment();

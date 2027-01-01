@@ -14,8 +14,10 @@ All notable changes to OpenIPScanner are documented in this file.
 - Ignored `WinSCP` (`winscp.exe` / `winscp.com`) when auto-detecting the Windows `ssh://` protocol handler so **System Default** for SSH Terminal uses Windows' built-in OpenSSH terminal instead of delegating through WinSCP to PuTTY.
 - Preserved exact protocol/share child ordering in `HostFilterProxy` for both ascending and descending sort directions, and extended live search to match share protocol names (`SMB`, `NFS`, `FTP`).
 - Updated the Options checkbox label to **Enumerate Network Shares & Printers (SMB, NFS, IPP & Anonymous FTP)** (EN/DE/NL).
+- Made checked states (such as **Continuous** scan and the active status filter) clearly visible in the toolbar overflow/hamburger menu via accent-colored borders/tints, trailing checkmarks, and an active indicator badge on the collapsed hamburger button.
 
 ### Fixed
+- Fixed dark/low-contrast `QTreeView` expand/collapse branch chevrons (`>` / `v`) in Dark Mode (Windows 11/10 and Fusion) by rendering theme-aware chevrons in `AltMnemonicProxyStyle::drawPrimitive(PE_IndicatorBranch)`.
 - Fixed a CMake `CMP0057` (`IN_LIST`) script-mode failure in `packaging/windows/generate_nsis_file_lists.cmake` by adding `cmake_minimum_required(VERSION 3.16)`.
 - Fixed a Qt 6 deprecation warning in `ShareButtonsDelegate` by using `QMouseEvent::position().toPoint()`.
 

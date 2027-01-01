@@ -283,11 +283,22 @@ QString ThemeManager::buildWin11DarkStyleSheet()
         }
         QMenu::item {
             padding: 8px 30px 8px 26px;
+            border: 1px solid transparent;
             border-radius: 4px;
             margin: 2px 3px;
         }
         QMenu::item:selected {
             background-color: #383838;
+        }
+        QMenu::item:checked {
+            background-color: rgba(@SYS_ACCENT_R@, @SYS_ACCENT_G@, @SYS_ACCENT_B@, 0.24);
+            border: 1px solid @SYS_ACCENT_HEX@;
+            color: #FFFFFF;
+        }
+        QMenu::item:checked:selected {
+            background-color: rgba(@SYS_ACCENT_R@, @SYS_ACCENT_G@, @SYS_ACCENT_B@, 0.36);
+            border: 1px solid @SYS_ACCENT_HEX@;
+            color: #FFFFFF;
         }
         QMenu::item:disabled {
             color: #7A7A7A;
@@ -464,11 +475,22 @@ QString ThemeManager::buildWin11LightStyleSheet()
         }
         QMenu::item {
             padding: 8px 30px 8px 26px;
+            border: 1px solid transparent;
             border-radius: 4px;
             margin: 2px 3px;
         }
         QMenu::item:selected {
             background-color: #F0F0F0;
+        }
+        QMenu::item:checked {
+            background-color: rgba(@SYS_ACCENT_R@, @SYS_ACCENT_G@, @SYS_ACCENT_B@, 0.14);
+            border: 1px solid @SYS_ACCENT_HEX@;
+            color: #1B1B1B;
+        }
+        QMenu::item:checked:selected {
+            background-color: rgba(@SYS_ACCENT_R@, @SYS_ACCENT_G@, @SYS_ACCENT_B@, 0.24);
+            border: 1px solid @SYS_ACCENT_HEX@;
+            color: #1B1B1B;
         }
         QMenu::item:disabled {
             color: #A0A0A0;
@@ -620,8 +642,10 @@ QString ThemeManager::buildWin10DarkStyleSheet()
         QMenuBar::item { padding: 5px 12px; }
         QMenuBar::item:selected { background-color: #333333; }
         QMenu { background-color: #1F1F1F; color: #FFFFFF; border: 1px solid #333333; padding: 5px; }
-        QMenu::item { padding: 7px 26px 7px 22px; }
+        QMenu::item { padding: 7px 26px 7px 22px; border: 1px solid transparent; }
         QMenu::item:selected { background-color: #0078D7; }
+        QMenu::item:checked { background-color: rgba(0, 120, 215, 0.28); border: 1px solid #0078D7; color: #FFFFFF; }
+        QMenu::item:checked:selected { background-color: #0078D7; border: 1px solid #0078D7; color: #FFFFFF; }
         QMenu::item:disabled { color: #777777; background-color: transparent; }
         QToolBar { background-color: #191919; border-bottom: 1px solid #2B2B2B; spacing: 5px; padding: 4px 6px; }
         QToolButton { border: 1px solid transparent; border-radius: 2px; padding: 3px 7px; }
@@ -648,8 +672,10 @@ QString ThemeManager::buildWin10LightStyleSheet()
         QMenuBar::item { padding: 5px 12px; }
         QMenuBar::item:selected { background-color: #E0E0E0; }
         QMenu { background-color: #FFFFFF; color: #000000; border: 1px solid #CCCCCC; padding: 5px; }
-        QMenu::item { padding: 7px 26px 7px 22px; }
+        QMenu::item { padding: 7px 26px 7px 22px; border: 1px solid transparent; }
         QMenu::item:selected { background-color: #0078D7; color: #FFFFFF; }
+        QMenu::item:checked { background-color: rgba(0, 120, 215, 0.16); border: 1px solid #0078D7; color: #000000; }
+        QMenu::item:checked:selected { background-color: #0078D7; border: 1px solid #0078D7; color: #FFFFFF; }
         QMenu::item:disabled { color: #A0A0A0; background-color: transparent; }
         QToolBar { background-color: #F0F0F0; border-bottom: 1px solid #D0D0D0; spacing: 5px; padding: 4px 6px; }
         QToolButton { border: 1px solid transparent; border-radius: 2px; padding: 3px 7px; }
@@ -713,11 +739,22 @@ QString ThemeManager::buildFusionDarkStyleSheet()
         }
         QMenu::item {
             padding: 7px 28px 7px 24px;
+            border: 1px solid transparent;
             border-radius: 3px;
             margin: 1px 2px;
         }
         QMenu::item:selected {
             background-color: #2A7ADE;
+            color: #FFFFFF;
+        }
+        QMenu::item:checked {
+            background-color: rgba(42, 122, 222, 0.26);
+            border: 1px solid #2A7ADE;
+            color: #FFFFFF;
+        }
+        QMenu::item:checked:selected {
+            background-color: #2A7ADE;
+            border: 1px solid #2A7ADE;
             color: #FFFFFF;
         }
         QMenu::item:disabled {
@@ -901,11 +938,22 @@ QString ThemeManager::buildFusionLightStyleSheet()
         }
         QMenu::item {
             padding: 7px 28px 7px 24px;
+            border: 1px solid transparent;
             border-radius: 3px;
             margin: 1px 2px;
         }
         QMenu::item:selected {
             background-color: #308CC6;
+            color: #FFFFFF;
+        }
+        QMenu::item:checked {
+            background-color: rgba(48, 140, 198, 0.18);
+            border: 1px solid #308CC6;
+            color: #202020;
+        }
+        QMenu::item:checked:selected {
+            background-color: #308CC6;
+            border: 1px solid #308CC6;
             color: #FFFFFF;
         }
         QMenu::item:disabled {
