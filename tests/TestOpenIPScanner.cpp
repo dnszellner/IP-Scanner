@@ -13,6 +13,7 @@
 #include "LanguageManager.h"
 #include "Launcher.h"
 #include "OuiDatabase.h"
+#include "PortProbe.h"
 #include "ResultsModel.h"
 #include "ScanOptions.h"
 #include "Scanner.h"
@@ -59,6 +60,7 @@ private slots:
     void testDesktopNotifierLogic();
     void testIpv6ResolverAndUi();
     void testMultiProtocolSharesAndTreeGrouping();
+    void testIppAndPrinterDetection();
 };
 
 void TestOpenIPScanner::initTestCase()
@@ -1452,6 +1454,124 @@ void TestOpenIPScanner::testMultiProtocolSharesAndTreeGrouping()
     // Protocol search matches shares by protocol name
     proxy.setSearchText(QStringLiteral("NFS"));
     QCOMPARE(proxy.rowCount(), 1);
+}
+
+void TestOpenIPScanner::testIppAndPrinterDetection()
+{
+    auto appendU16 = [](QByteArray &b, quint16 v) {
+        b.append(static_cast<char>((v >> 8) & 0xFF));
+        b.append(static_cast<char>(v & 0xFF));
+    };
+    auto appendU32 = [](QByteArray &b, quint32 v) {
+        b.append(static_cast<char>((v >> 24) & 0xFF));
+        b.append(static_cast<char>((v >> 16) & 0xFF));
+        b.append(static_cast<char>((v >> 8) & 0xFF));
+        b.append(static_cast<char>(v & 0xFF));
+    };
+    auto appendAttr = [&appendU16](QByteArray &b, char tag, const QByteArray &name, const QByteArray &val) {
+        b.append(tag);
+        appendU16(b, static_cast<quint16>(name.size()));
+        b.append(name);
+        appendU16(b, static_cast<quint16>(val.size()));
+        b.append(val);
+    };
+
+    // Valid binary IPP 1.1 response containing 2 printer-attributes groups
+    QByteArray ipp;
+    ipp.append(char(0x01)); ipp.append(char(0x01)); // version 1.1
+    appendU16(ipp, 0x0000);                         // successful-ok
+    appendU32(ipp, 1);                              // request-id
+    ipp.append(char(0x01));                         // operation-attributes-tag
+    appendAttr(ipp, char(0x47), "attributes-charset", "utf-8");
+    appendAttr(ipp, char(0x48), "attributes-natural-language", "en");
+
+    // Printer 1
+    ipp.append(char(0x04)); // printer-attributes-tag
+    appendAttr(ipp, char(0x42), "printer-name", "Office_LaserJet");
+    appendAttr(ipp, char(0x41), "printer-make-and-model", "HP LaserJet Pro M404");
+    appendAttr(ipp, char(0x41), "printer-info", "Room 201");
+
+    // Printer 2
+    ipp.append(char(0x04));
+    appendAttr(ipp, char(0x42), "printer-name", "Color_Inkjet");
+    appendAttr(ipp, char(0x41), "printer-make-and-model", "Canon MAXIFY");
+
+    ipp.append(char(0x03)); // end-of-attributes-tag
+
+    const QVector<ShareInfo> printers = Shares::parseIppPrintersResponse(ipp);
+    QCOMPARE(printers.size(), 2);
+    QCOMPARE(printers.at(0).name, QStringLiteral("Office_LaserJet"));
+    QCOMPARE(printers.at(0).remark, QStringLiteral("HP LaserJet Pro M404 — Room 201"));
+    QCOMPARE(printers.at(0).printer, true);
+    QCOMPARE(printers.at(0).protocol, QStringLiteral("IPP"));
+    QCOMPARE(printers.at(1).name, QStringLiteral("Color_Inkjet"));
+    QCOMPARE(printers.at(1).remark, QStringLiteral("Canon MAXIFY"));
+    QCOMPARE(printers.at(1).printer, true);
+    QCOMPARE(printers.at(1).protocol, QStringLiteral("IPP"));
+
+    // Truncated & error-status IPP payloads must safely return empty
+    QVERIFY(Shares::parseIppPrintersResponse(QByteArray()).isEmpty());
+    QVERIFY(Shares::parseIppPrintersResponse(ipp.left(ipp.size() - 6)).isEmpty());
+    QByteArray ippErr = ipp;
+    ippErr[2] = char(0x04);
+    ippErr[3] = char(0x06); // client-error-not-found
+    QVERIFY(Shares::parseIppPrintersResponse(ippErr).isEmpty());
+
+    // HostInfo::isPrinter() across all supported printer signals
+    HostInfo regular;
+    regular.ip = ipFromString(QStringLiteral("10.0.0.1"));
+    regular.status = HostStatus::Alive;
+    regular.services = {{80, QStringLiteral("HTTP"), QString()}, {445, QStringLiteral("SMB"), QString()}};
+    regular.shares = {{QStringLiteral("Data"), QString(), false, QStringLiteral("SMB")}};
+    QVERIFY(!regular.isPrinter());
+
+    for (const quint16 port : {quint16(515), quint16(631), quint16(9100)}) {
+        HostInfo p;
+        p.ip = ipFromString(QStringLiteral("10.0.0.2"));
+        p.status = HostStatus::Alive;
+        p.services = {{port, PortProbe::serviceNameForPort(port), QString()}};
+        QVERIFY(p.isPrinter());
+    }
+
+    HostInfo smbPrinter;
+    smbPrinter.ip = ipFromString(QStringLiteral("10.0.0.3"));
+    smbPrinter.status = HostStatus::Alive;
+    smbPrinter.services = {{445, QStringLiteral("SMB"), QString()}};
+    smbPrinter.shares = {{QStringLiteral("HP_Shared"), QStringLiteral("Laser"), true, QStringLiteral("SMB")}};
+    QVERIFY(smbPrinter.isPrinter());
+
+    // ResultsModel groups IPP printers under Service(631) and keeps empty Service(631) plain
+    HostInfo cupsHost;
+    cupsHost.ip = ipFromString(QStringLiteral("10.0.0.4"));
+    cupsHost.status = HostStatus::Alive;
+    cupsHost.services = {{631, QStringLiteral("IPP (Printer)"), QStringLiteral("CUPS")}};
+    cupsHost.shares = printers;
+
+    HostInfo rawPrinter;
+    rawPrinter.ip = ipFromString(QStringLiteral("10.0.0.5"));
+    rawPrinter.status = HostStatus::Alive;
+    rawPrinter.services = {{631, QStringLiteral("IPP (Printer)"), QString()},
+                           {9100, QStringLiteral("RAW (Printer)"), QString()}};
+
+    ResultsModel model;
+    model.setHosts({cupsHost, rawPrinter});
+
+    const QModelIndex cupsRoot = model.index(0, 0);
+    QCOMPARE(model.rowCount(cupsRoot), 2);
+    QCOMPARE(model.index(0, 0, cupsRoot).data(ResultsModel::ServicePortRole).toInt(), 631);
+    QCOMPARE(model.index(1, 0, cupsRoot).data(ResultsModel::ItemTypeRole).toInt(),
+             static_cast<int>(ModelItemType::ShareGroup));
+    QCOMPARE(model.index(1, 0, cupsRoot).data(ResultsModel::ShareProtocolRole).toString(),
+             QStringLiteral("IPP"));
+    QVERIFY(!model.index(0, ResultsModel::ColStatus).data(Qt::DecorationRole).value<QIcon>().isNull());
+    QVERIFY(model.index(0, ResultsModel::ColStatus).data(Qt::ToolTipRole).toString().contains(QStringLiteral("Printer")));
+
+    const QModelIndex rawRoot = model.index(1, 0);
+    QCOMPARE(model.rowCount(rawRoot), 2);
+    QCOMPARE(model.index(0, 0, rawRoot).data(ResultsModel::ItemTypeRole).toInt(),
+             static_cast<int>(ModelItemType::Service));
+    QCOMPARE(model.index(1, 0, rawRoot).data(ResultsModel::ItemTypeRole).toInt(),
+             static_cast<int>(ModelItemType::Service));
 }
 
 QTEST_MAIN(TestOpenIPScanner)

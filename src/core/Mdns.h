@@ -23,6 +23,9 @@ public:
     /// Query SNMPv2c sysName.0 (1.3.6.1.2.1.1.5.0) on UDP 161 ("public")
     static QString querySnmpSysName(quint32 ip, int timeoutMs = 250);
 
+    /// Query SNMPv2c sysDescr.0 (1.3.6.1.2.1.1.1.0) on UDP 161 ("public")
+    static QString querySnmpSysDescr(quint32 ip, int timeoutMs = 250);
+
     /// Query mDNS AAAA (Type 28) for <mdnsName>.local on UDP 5353
     static QStringList resolveIpv6(const QString &mdnsName,
                                    int timeoutMs = 400,

@@ -44,6 +44,9 @@ int owningServiceIndexForProtocol(const QVector<ServiceInfo> &services, const QS
     if (proto == QLatin1String("FTP")) {
         return findPort(21);
     }
+    if (proto == QLatin1String("IPP")) {
+        return findPort(631);
+    }
     return -1;
 }
 
@@ -197,6 +200,17 @@ Qt::ItemFlags ResultsModel::flags(const QModelIndex &index) const
 {
     if (!index.isValid())
         return Qt::NoItemFlags;
+    if (index.internalId() != 0) {
+        const int hostIdx = static_cast<int>(index.internalId() - 1);
+        if (hostIdx >= 0 && hostIdx < m_hosts.size()) {
+            const QVector<ChildEntry> children = buildChildEntries(m_hosts.at(hostIdx));
+            const int childRow = index.row();
+            if (childRow >= 0 && childRow < children.size()
+                && children.at(childRow).type == ModelItemType::ShareGroup) {
+                return Qt::ItemIsEnabled;
+            }
+        }
+    }
     return Qt::ItemIsEnabled | Qt::ItemIsSelectable;
 }
 
@@ -230,6 +244,8 @@ QVariant ResultsModel::data(const QModelIndex &index, int role) const
         if (role == Qt::DecorationRole && index.column() == ColStatus) {
             if (h.isLocalMachine)
                 return AppIcons::hostLocal();
+            if (h.isPrinter())
+                return h.status == HostStatus::Alive ? AppIcons::hostPrinterAlive() : AppIcons::hostPrinterDead();
             if (h.status == HostStatus::Alive)
                 return AppIcons::hostAlive();
             return AppIcons::hostDead();
@@ -289,6 +305,8 @@ QVariant ResultsModel::data(const QModelIndex &index, int role) const
                 parts << QStringLiteral("MAC: %1").arg(h.mac);
             if (!h.ipv6.isEmpty())
                 parts << QStringLiteral("IPv6: %1").arg(h.ipv6);
+            if (h.isPrinter())
+                parts << tr("Printer");
             if (!h.vendor.isEmpty()) {
                 const QString vendorStr = (h.vendor == QLatin1String("Private / Randomized MAC"))
                     ? tr("Private / Randomized MAC")
@@ -307,6 +325,8 @@ QVariant ResultsModel::data(const QModelIndex &index, int role) const
                 tip += QStringLiteral("MAC: %1<br>").arg(h.mac.toHtmlEscaped());
             if (!h.ipv6.isEmpty())
                 tip += QStringLiteral("IPv6: %1<br>").arg(h.ipv6.toHtmlEscaped());
+            if (h.isPrinter())
+                tip += tr("Device Type: Printer / Print Server<br>");
             if (!h.vendor.isEmpty()) {
                 const QString vendorStr = (h.vendor == QLatin1String("Private / Randomized MAC"))
                     ? tr("Private / Randomized MAC")
@@ -360,7 +380,7 @@ QVariant ResultsModel::data(const QModelIndex &index, int role) const
             case 21:   return AppIcons::ftp();
             case 111: case 139: case 445: case 2049: return AppIcons::sharedFolder();
             case 5900: return AppIcons::vnc();
-            case 631: case 9100: return AppIcons::printer();
+            case 515: case 631: case 9100: return AppIcons::printer();
             default:   return AppIcons::network();
             }
         }

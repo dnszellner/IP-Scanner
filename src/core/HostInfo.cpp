@@ -117,6 +117,17 @@ const ServiceInfo *HostInfo::service(quint16 port) const
     return nullptr;
 }
 
+bool HostInfo::isPrinter() const
+{
+    if (hasService(631) || hasService(9100) || hasService(515))
+        return true;
+    for (const ShareInfo &sh : shares) {
+        if (sh.printer)
+            return true;
+    }
+    return false;
+}
+
 static QString statusToString(HostStatus s)
 {
     switch (s) {

@@ -16,6 +16,10 @@ class ShareButtonsDelegate : public QStyledItemDelegate
 public:
     explicit ShareButtonsDelegate(QObject *parent = nullptr);
 
+    /// Installs an event filter on the view's viewport so hover state and cursor
+    /// clear immediately when moving off a share button or leaving the viewport.
+    void attachToView(QAbstractItemView *view);
+
     void paint(QPainter *painter,
                const QStyleOptionViewItem &option,
                const QModelIndex &index) const override;
@@ -33,6 +37,9 @@ public:
                    const QStyleOptionViewItem &option,
                    const QModelIndex &index) override;
 
+protected:
+    bool eventFilter(QObject *watched, QEvent *event) override;
+
 signals:
     void shareClicked(const HostInfo &host, const ShareInfo &share);
 
@@ -45,13 +52,16 @@ private:
     };
 
     static bool isShareGroupIndex(const QModelIndex &index);
+    static int protocolNameColumnX(const QStyleOptionViewItem &option);
     static int availableRowWidth(const QStyleOptionViewItem &option);
     static QVector<ButtonChip> layoutButtons(const QStyleOptionViewItem &option,
                                              const QVector<ShareInfo> &shares,
                                              int rowWidth,
                                              int *totalHeight = nullptr);
     static int hitTest(const QVector<ButtonChip> &chips, const QPoint &pos);
+    void clearHover(QWidget *viewport);
 
+    QAbstractItemView *m_attachedView = nullptr;
     QPersistentModelIndex m_hoverIndex;
     int m_hoverShare = -1;
     QPersistentModelIndex m_pressedIndex;

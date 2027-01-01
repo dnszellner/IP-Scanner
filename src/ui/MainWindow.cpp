@@ -103,6 +103,9 @@ void configureHostTree(QTreeView *tree, HostFilterProxy *proxy)
     QObject::connect(header, &QHeaderView::sectionResized, tree, [tree]() {
         tree->doItemsLayout();
     });
+    QObject::connect(header, &QHeaderView::sectionMoved, tree, [tree]() {
+        tree->doItemsLayout();
+    });
 }
 
 void enrichHostMetadata(HostInfo &h)
@@ -267,6 +270,7 @@ void MainWindow::setupUi()
     configureHostTree(m_resultsTree, m_resultsProxy);
     auto *resDelegate = new ShareButtonsDelegate(m_resultsTree);
     m_resultsTree->setItemDelegate(resDelegate);
+    resDelegate->attachToView(m_resultsTree);
     connect(resDelegate, &ShareButtonsDelegate::shareClicked, this, &MainWindow::onShareButtonClicked);
 
     connect(m_resultsTree, &QTreeView::doubleClicked, this, &MainWindow::onTreeDoubleClicked);
@@ -282,6 +286,7 @@ void MainWindow::setupUi()
     configureHostTree(m_favoritesTree, m_favoritesProxy);
     auto *favDelegate = new ShareButtonsDelegate(m_favoritesTree);
     m_favoritesTree->setItemDelegate(favDelegate);
+    favDelegate->attachToView(m_favoritesTree);
     connect(favDelegate, &ShareButtonsDelegate::shareClicked, this, &MainWindow::onShareButtonClicked);
 
     connect(m_favoritesTree, &QTreeView::doubleClicked, this, &MainWindow::onTreeDoubleClicked);
@@ -1297,6 +1302,7 @@ void MainWindow::onTreeDoubleClicked(const QModelIndex &proxyIndex)
         case 443: case 8443: Launcher::openHttps(host.ip, port); return;
         case 21: Launcher::openFtp(host.ip, port); return;
         case 139: case 445: Launcher::exploreShares(host.ip); return;
+        case 631: Launcher::openHttp(host.ip, port); return;
         case 3389:
             if (!Launcher::launchRdp(host.ip, port))
                 QMessageBox::warning(this, tr("Remote Desktop (RDP)"), tr("No compatible RDP client was found on this system."));
@@ -1388,7 +1394,9 @@ void MainWindow::onTreeContextMenu(const QPoint &pos)
     auto *copyMenu = menu.addMenu(AppIcons::copy(), tr("&Copy"));
     const QIcon statusIcon = host.isLocalMachine
         ? AppIcons::hostLocal()
-        : (host.status == HostStatus::Alive ? AppIcons::hostAlive() : AppIcons::hostDead());
+        : (host.isPrinter()
+            ? (host.status == HostStatus::Alive ? AppIcons::hostPrinterAlive() : AppIcons::hostPrinterDead())
+            : (host.status == HostStatus::Alive ? AppIcons::hostAlive() : AppIcons::hostDead()));
     addCopyColumnAction(copyMenu, statusIcon, tr("Copy &Status"), ResultsModel::ColStatus);
     addCopyColumnAction(copyMenu, AppIcons::info(), tr("Copy &Name"), ResultsModel::ColName);
     addCopyColumnAction(copyMenu, AppIcons::hostLocal(), tr("Copy &IP"), ResultsModel::ColIp);

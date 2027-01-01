@@ -33,4 +33,13 @@ public:
 
     /// Parse an FTP MLSD or NLST directory listing into ShareInfo entries.
     static QVector<ShareInfo> parseFtpDirectoryListing(const QByteArray &listing, bool isMlsd);
+
+    /// Enumerate printers / print-server queues via binary IPP (RFC 8010/8011) on port 631.
+    static QVector<ShareInfo> enumerateIppPrinters(quint32 ip,
+                                                   quint16 port = 631,
+                                                   int timeoutMs = 1000,
+                                                   const std::atomic_bool *cancelFlag = nullptr);
+
+    /// Parse a binary IPP response body (CUPS-Get-Printers or Get-Printer-Attributes).
+    static QVector<ShareInfo> parseIppPrintersResponse(const QByteArray &ippBody);
 };

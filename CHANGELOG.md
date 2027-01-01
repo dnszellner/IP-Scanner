@@ -6,13 +6,14 @@ All notable changes to OpenIPScanner are documented in this file.
 
 ### Added
 - Added multi-protocol network share discovery alongside SMB: **NFS exports** via native ONC-RPC (portmapper `GETPORT` + `MOUNT EXPORT` v3/v1 over UDP/TCP) and **anonymous FTP** top-level directories (`MLSD`, fallback `NLST`, with PASV IP-mismatch protection), plus port `2049` (NFS) in default scanned ports and service names for `111` (RPC) and `2049` (NFS).
-- Added horizontal, wrapping rows of native clickable share buttons (`ShareButtonsDelegate`) directly beneath each protocol that has discovered shares/folders (SMB, NFS, FTP), with hover states, tooltips, and single-click opening via `Launcher::openShare` (protocols without discovered folders remain displayed as plain rows).
+- Added horizontal, wrapping rows of native clickable share buttons (`ShareButtonsDelegate`) directly beneath each protocol that has discovered shares/folders (SMB, NFS, FTP, IPP), with indented alignment under the protocol name
+- Added printer and print-server discovery: default scanning of ports `515` (LPD), `631` (IPP, including HTTP banner), and `9100` (RAW/JetDirect); binary IPP queue enumeration (`CUPS-Get-Printers` / `Get-Printer-Attributes`, RFC 8010/8011) shown as clickable printer buttons beneath `IPP (port 631)`; SNMP `sysDescr.0` model lookup for printer ports; and dedicated online/offline printer host icons (`hostPrinterAlive` / `hostPrinterDead`) for hosts exposing `515`, `631`, `9100`, or SMB shared printers (`HostInfo::isPrinter()`).
 
 ### Changed
 - Renamed the third menu bar entry to **Extras** and removed literal `&&` from menu labels (`Help and About...`) to fix `&&&` escaping artifacts in Linux Global Menus (KDE Plasma DBusMenu).
 - Ignored `WinSCP` (`winscp.exe` / `winscp.com`) when auto-detecting the Windows `ssh://` protocol handler so **System Default** for SSH Terminal uses Windows' built-in OpenSSH terminal instead of delegating through WinSCP to PuTTY.
 - Preserved exact protocol/share child ordering in `HostFilterProxy` for both ascending and descending sort directions, and extended live search to match share protocol names (`SMB`, `NFS`, `FTP`).
-- Updated the Options checkbox label to **Enumerate Network Shares (SMB, NFS & Anonymous FTP)** (EN/DE/NL).
+- Updated the Options checkbox label to **Enumerate Network Shares & Printers (SMB, NFS, IPP & Anonymous FTP)** (EN/DE/NL).
 
 ### Fixed
 - Fixed a CMake `CMP0057` (`IN_LIST`) script-mode failure in `packaging/windows/generate_nsis_file_lists.cmake` by adding `cmake_minimum_required(VERSION 3.16)`.

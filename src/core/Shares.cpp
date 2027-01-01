@@ -733,3 +733,305 @@ QVector<ShareInfo> Shares::enumerateFtpDirectories(quint32 ip,
     ctrl.disconnectFromHost();
     return result;
 }
+
+namespace {
+
+constexpr int kMaxIppResponseBytes = 131072;
+
+void appendIppU16(QByteArray &buf, quint16 val)
+{
+    buf.append(static_cast<char>((val >> 8) & 0xFF));
+    buf.append(static_cast<char>(val & 0xFF));
+}
+
+void appendIppAttr(QByteArray &buf, char valueTag, const QByteArray &name, const QByteArray &value)
+{
+    buf.append(valueTag);
+    appendIppU16(buf, static_cast<quint16>(name.size()));
+    buf.append(name);
+    appendIppU16(buf, static_cast<quint16>(value.size()));
+    buf.append(value);
+}
+
+QByteArray buildIppRequest(quint16 operationId, const QByteArray &printerUri)
+{
+    QByteArray req;
+    req.reserve(256);
+    req.append(char(0x01)); req.append(char(0x01)); // IPP 1.1
+    appendIppU16(req, operationId);
+    appendXdrU32(req, 1);                           // request-id = 1
+    req.append(char(0x01));                         // operation-attributes-tag
+
+    appendIppAttr(req, char(0x47), "attributes-charset", "utf-8");
+    appendIppAttr(req, char(0x48), "attributes-natural-language", "en");
+    if (!printerUri.isEmpty())
+        appendIppAttr(req, char(0x45), "printer-uri", printerUri);
+
+    appendIppAttr(req, char(0x44), "requested-attributes", "printer-name");
+    appendIppAttr(req, char(0x44), "", "printer-info");
+    appendIppAttr(req, char(0x44), "", "printer-make-and-model");
+    appendIppAttr(req, char(0x44), "", "printer-uri-supported");
+    req.append(char(0x03)); // end-of-attributes-tag
+    return req;
+}
+
+QByteArray decodeHttpChunked(const QByteArray &chunked)
+{
+    QByteArray out;
+    int pos = 0;
+    while (pos < chunked.size() && out.size() < kMaxIppResponseBytes) {
+        const int lineEnd = chunked.indexOf("\r\n", pos);
+        if (lineEnd < 0)
+            break;
+        QByteArray sizeToken = chunked.mid(pos, lineEnd - pos);
+        const int semi = sizeToken.indexOf(';');
+        if (semi >= 0)
+            sizeToken.truncate(semi);
+        bool ok = false;
+        const int chunkLen = sizeToken.trimmed().toInt(&ok, 16);
+        if (!ok || chunkLen < 0 || chunkLen > kMaxIppResponseBytes)
+            return {};
+        if (chunkLen == 0)
+            break;
+        pos = lineEnd + 2;
+        if (pos + chunkLen > chunked.size())
+            break;
+        out.append(chunked.constData() + pos, qMin(chunkLen, kMaxIppResponseBytes - out.size()));
+        pos += chunkLen;
+        if (chunked.mid(pos, 2) == "\r\n")
+            pos += 2;
+    }
+    return out;
+}
+
+QByteArray postIppHttp(quint32 ip,
+                       quint16 port,
+                       const QByteArray &httpPath,
+                       const QByteArray &ippPayload,
+                       int timeoutMs,
+                       const std::atomic_bool *cancelFlag,
+                       int *httpStatusOut = nullptr)
+{
+    if (httpStatusOut)
+        *httpStatusOut = 0;
+    if (cancelFlag && cancelFlag->load())
+        return {};
+
+    QElapsedTimer timer;
+    timer.start();
+    const int budget = qMax(200, timeoutMs);
+
+    QTcpSocket sock;
+    sock.connectToHost(QHostAddress(ip), port);
+    if (!sock.waitForConnected(qMin(400, budget)))
+        return {};
+
+    const QByteArray hostHeader = (port == 631)
+        ? ipToString(ip).toLatin1()
+        : QStringLiteral("%1:%2").arg(ipToString(ip)).arg(port).toLatin1();
+
+    QByteArray httpReq;
+    httpReq.append("POST " + httpPath + " HTTP/1.1\r\n");
+    httpReq.append("Host: " + hostHeader + "\r\n");
+    httpReq.append("Content-Type: application/ipp\r\n");
+    httpReq.append("Content-Length: " + QByteArray::number(ippPayload.size()) + "\r\n");
+    httpReq.append("Connection: close\r\n\r\n");
+    httpReq.append(ippPayload);
+
+    if (sock.write(httpReq) != httpReq.size() || !sock.waitForBytesWritten(qMax(100, budget - static_cast<int>(timer.elapsed()))))
+        return {};
+
+    QByteArray raw;
+    while (timer.elapsed() < budget && raw.size() < kMaxIppResponseBytes + 8192) {
+        if (cancelFlag && cancelFlag->load())
+            return {};
+        if (sock.bytesAvailable() > 0) {
+            raw.append(sock.read(qMin<qint64>(sock.bytesAvailable(), (kMaxIppResponseBytes + 8192) - raw.size())));
+            continue;
+        }
+        if (sock.state() != QAbstractSocket::ConnectedState)
+            break;
+        const int rem = qMin(80, budget - static_cast<int>(timer.elapsed()));
+        if (rem <= 0)
+            break;
+        sock.waitForReadyRead(rem);
+    }
+
+    const int headerEnd = raw.indexOf("\r\n\r\n");
+    if (headerEnd < 0)
+        return {};
+
+    const QByteArray headers = raw.left(headerEnd);
+    const QByteArray body = raw.mid(headerEnd + 4);
+
+    const int firstLineEnd = headers.indexOf("\r\n");
+    const QByteArray statusLine = (firstLineEnd >= 0) ? headers.left(firstLineEnd) : headers;
+    const QList<QByteArray> statusParts = statusLine.split(' ');
+    const int httpStatus = (statusParts.size() >= 2) ? statusParts.at(1).toInt() : 0;
+    if (httpStatusOut)
+        *httpStatusOut = httpStatus;
+    if (httpStatus < 200 || httpStatus >= 300)
+        return {};
+
+    if (headers.toLower().contains("transfer-encoding: chunked"))
+        return decodeHttpChunked(body);
+    return body.left(kMaxIppResponseBytes);
+}
+
+} // namespace
+
+QVector<ShareInfo> Shares::parseIppPrintersResponse(const QByteArray &ippBody)
+{
+    QVector<ShareInfo> printers;
+    if (ippBody.size() < 9)
+        return printers;
+
+    const auto *buf = reinterpret_cast<const unsigned char *>(ippBody.constData());
+    const int len = ippBody.size();
+
+    const unsigned char major = buf[0];
+    if (major < 1 || major > 2)
+        return printers;
+
+    const quint16 statusCode = (quint16(buf[2]) << 8) | quint16(buf[3]);
+    if (statusCode >= 0x0400) // Client/server error status
+        return printers;
+
+    int offset = 8;
+    bool inPrinterGroup = false;
+    QString lastAttrName;
+    QString curName;
+    QString curInfo;
+    QString curModel;
+    QStringList seen;
+
+    auto flushPrinter = [&]() {
+        if (!inPrinterGroup || printers.size() >= 64) {
+            curName.clear();
+            curInfo.clear();
+            curModel.clear();
+            return;
+        }
+        QString finalName = curName;
+        if (finalName.isEmpty())
+            finalName = curModel;
+        if (finalName.isEmpty())
+            finalName = curInfo;
+        finalName = sanitizeNetworkText(finalName, 160);
+
+        QString remark;
+        if (!curModel.isEmpty() && curModel != finalName)
+            remark = curModel;
+        if (!curInfo.isEmpty() && curInfo != finalName && curInfo != curModel) {
+            if (!remark.isEmpty())
+                remark += QStringLiteral(" — ");
+            remark += curInfo;
+        }
+        remark = sanitizeNetworkText(remark, 256);
+
+        if (!finalName.isEmpty() && !seen.contains(finalName, Qt::CaseInsensitive)) {
+            seen.append(finalName);
+            ShareInfo si;
+            si.name = finalName;
+            si.remark = remark;
+            si.printer = true;
+            si.protocol = QStringLiteral("IPP");
+            printers.append(si);
+        }
+        curName.clear();
+        curInfo.clear();
+        curModel.clear();
+    };
+
+    while (offset < len) {
+        const unsigned char tag = buf[offset++];
+        if (tag == 0x03) { // end-of-attributes-tag
+            flushPrinter();
+            break;
+        }
+        if (tag <= 0x05) { // delimiter tag (0x01 op, 0x02 job, 0x04 printer, 0x05 unsupported)
+            flushPrinter();
+            inPrinterGroup = (tag == 0x04);
+            lastAttrName.clear();
+            continue;
+        }
+        if (tag < 0x10 || tag == 0x7F)
+            return {};
+
+        if (offset + 2 > len)
+            return {};
+        const quint16 nameLen = (quint16(buf[offset]) << 8) | quint16(buf[offset + 1]);
+        offset += 2;
+        if (offset + nameLen + 2 > len)
+            return {};
+
+        QString attrName;
+        if (nameLen > 0) {
+            attrName = QString::fromLatin1(reinterpret_cast<const char *>(buf + offset), nameLen);
+            lastAttrName = attrName;
+            offset += nameLen;
+        } else {
+            attrName = lastAttrName;
+        }
+
+        const quint16 valLen = (quint16(buf[offset]) << 8) | quint16(buf[offset + 1]);
+        offset += 2;
+        if (offset + valLen > len)
+            return {};
+
+        if (inPrinterGroup && valLen > 0 && (tag >= 0x41 && tag <= 0x49)) {
+            const QString val = sanitizeNetworkText(
+                QString::fromUtf8(reinterpret_cast<const char *>(buf + offset), valLen),
+                160);
+            if (!val.isEmpty()) {
+                if (attrName == QLatin1String("printer-name") && curName.isEmpty())
+                    curName = val;
+                else if (attrName == QLatin1String("printer-make-and-model") && curModel.isEmpty())
+                    curModel = val;
+                else if (attrName == QLatin1String("printer-info") && curInfo.isEmpty())
+                    curInfo = val;
+            }
+        }
+
+        offset += valLen;
+    }
+
+    return printers;
+}
+
+QVector<ShareInfo> Shares::enumerateIppPrinters(quint32 ip,
+                                                quint16 port,
+                                                int timeoutMs,
+                                                const std::atomic_bool *cancelFlag)
+{
+    if (port == 0 || (cancelFlag && cancelFlag->load()))
+        return {};
+
+    const int budget = qMax(300, timeoutMs);
+    QElapsedTimer timer;
+    timer.start();
+    auto remaining = [&timer, budget]() -> int {
+        return qMax(150, budget - static_cast<int>(timer.elapsed()));
+    };
+
+    // 1. Try CUPS-Get-Printers (0x4002) for print servers exposing multiple queues
+    const QByteArray cupsReq = buildIppRequest(0x4002, QByteArray());
+    const QByteArray cupsBody = postIppHttp(ip, port, "/", cupsReq, qMin(500, remaining()), cancelFlag);
+    QVector<ShareInfo> found = parseIppPrintersResponse(cupsBody);
+    if (!found.isEmpty() || (cancelFlag && cancelFlag->load()))
+        return found;
+
+    // 2. Fall back to Get-Printer-Attributes (0x000B) for standalone IPP printers
+    const QByteArray uri = QStringLiteral("ipp://%1:%2/ipp/print").arg(ipToString(ip)).arg(port).toLatin1();
+    const QByteArray singleReq = buildIppRequest(0x000B, uri);
+    int httpStatus = 0;
+    const QByteArray body1 = postIppHttp(ip, port, "/ipp/print", singleReq, qMin(450, remaining()), cancelFlag, &httpStatus);
+    found = parseIppPrintersResponse(body1);
+    if (!found.isEmpty() || httpStatus != 404 || timer.elapsed() >= budget || (cancelFlag && cancelFlag->load()))
+        return found;
+
+    const QByteArray rootUri = QStringLiteral("ipp://%1:%2/").arg(ipToString(ip)).arg(port).toLatin1();
+    const QByteArray rootReq = buildIppRequest(0x000B, rootUri);
+    const QByteArray body2 = postIppHttp(ip, port, "/", rootReq, remaining(), cancelFlag);
+    return parseIppPrintersResponse(body2);
+}

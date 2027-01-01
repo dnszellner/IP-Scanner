@@ -37,7 +37,7 @@
   <releases>
     <release version="0.8.6" date="2027-01-01">
       <description>
-        <p>OpenIPScanner 0.8.6: added NFS export and anonymous FTP discovery alongside SMB, displayed discovered shares as horizontal native button rows beneath each owning protocol, renamed the third menu to Extras (fixing Linux Global Menu &amp;&amp;&amp; artifacts), ignored WinSCP when auto-detecting the Windows ssh:// terminal handler, fixed Flatpak/AppImage host tool execution for smbclient/ip/ping and share URL opening, and fixed a CMake CMP0057 issue in the Windows NSIS manifest script.</p>
+        <p>OpenIPScanner 0.8.6: added NFS export, anonymous FTP, and binary IPP printer discovery (plus LPD/RAW ports 515/9100, SNMP sysDescr model lookup, and dedicated printer host icons), displayed discovered shares and printers as polished, indented button rows with accent-color hover beneath each owning protocol, renamed the third menu to Extras (fixing Linux Global Menu &amp;&amp;&amp; artifacts), ignored WinSCP when auto-detecting the Windows ssh:// terminal handler, fixed Flatpak/AppImage host tool execution for smbclient/ip/ping and share URL opening, and fixed a CMake CMP0057 issue in the Windows NSIS manifest script.</p>
       </description>
     </release>
     <release version="0.8.5" date="2026-12-26">

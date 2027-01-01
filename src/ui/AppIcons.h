@@ -30,6 +30,8 @@ public:
     static QIcon hostAlive();
     static QIcon hostDead();
     static QIcon hostLocal();
+    static QIcon hostPrinterAlive();
+    static QIcon hostPrinterDead();
     static QIcon router();
     static QIcon printer();
     static QIcon sharedFolder();

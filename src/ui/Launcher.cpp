@@ -1832,6 +1832,8 @@ bool Launcher::exploreShares(quint32 ip, const QString &shareName)
 bool Launcher::openShare(quint32 ip, const ShareInfo &share)
 {
     const QString proto = share.protocol.trimmed().toUpper();
+    if (proto == QLatin1String("IPP"))
+        return openHttp(ip, 631);
     if (proto == QLatin1String("FTP")) {
         QString cleanPath = share.name.trimmed();
         if (cleanPath.contains(QLatin1String("..")))

@@ -27,10 +27,13 @@ QVector<quint16> PortProbe::defaultPorts()
         139,  // NetBIOS Session
         443,  // HTTPS
         445,  // SMB
+        515,  // LPD (Printer)
+        631,  // IPP (CUPS / Printer)
         2049, // NFS
         3389, // RDP
         5900, // VNC
-        8080  // HTTP-Alt
+        8080, // HTTP-Alt
+        9100  // RAW / JetDirect (Printer)
     };
 }
 
@@ -48,6 +51,7 @@ QString PortProbe::serviceNameForPort(quint16 port)
     case 143:  return QStringLiteral("IMAP");
     case 443:  return QStringLiteral("HTTPS");
     case 445:  return QStringLiteral("SMB");
+    case 515:  return QStringLiteral("LPD (Printer)");
     case 548:  return QStringLiteral("AFP");
     case 631:  return QStringLiteral("IPP (Printer)");
     case 993:  return QStringLiteral("IMAPS");
@@ -106,7 +110,7 @@ static QString extractHttpDetail(const QByteArray &data)
 
 static bool isHttpBannerPort(quint16 port)
 {
-    return port == 80 || port == 8080;
+    return port == 80 || port == 631 || port == 8080;
 }
 
 static bool isLineBannerPort(quint16 port)
