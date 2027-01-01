@@ -7,7 +7,7 @@
 #include <QHash>
 #include <QVector>
 
-enum class ModelItemType { Host, Service, Share };
+enum class ModelItemType { Host, Service, Share, ShareGroup };
 
 class ResultsModel : public QAbstractItemModel
 {
@@ -30,7 +30,9 @@ public:
         HostInfoRole = Qt::UserRole + 3,
         ServicePortRole = Qt::UserRole + 4,
         ShareNameRole = Qt::UserRole + 5,
-        IsAliveRole = Qt::UserRole + 6
+        IsAliveRole = Qt::UserRole + 6,
+        ShareListRole = Qt::UserRole + 7,
+        ShareProtocolRole = Qt::UserRole + 8
     };
 
     explicit ResultsModel(QObject *parent = nullptr);

@@ -265,9 +265,14 @@ HostInfo HostProber::probe(quint32 ip,
     if (checkPauseAndCancel())
         return host;
 
-    // 8. SMB Shares Enumeration (always query by IP to prevent mDNS/NetBIOS name spoofing)
-    if (options.enableShares && (host.hasService(445) || host.hasService(139))) {
-        host.shares = Shares::enumerateShares(ip, QString(), 1500, cancelFlag);
+    // 8. Network Shares Enumeration (SMB, NFS exports, Anonymous FTP)
+    if (options.enableShares) {
+        if (host.hasService(445) || host.hasService(139))
+            host.shares.append(Shares::enumerateShares(ip, QString(), 1500, cancelFlag));
+        if (!checkPauseAndCancel() && (host.hasService(2049) || host.hasService(111)))
+            host.shares.append(Shares::enumerateNfsExports(ip, 1000, cancelFlag));
+        if (!checkPauseAndCancel() && host.hasService(21))
+            host.shares.append(Shares::enumerateFtpDirectories(ip, 21, 1000, cancelFlag));
     }
 
     return host;

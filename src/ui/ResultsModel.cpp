@@ -5,6 +5,103 @@
 
 #include <QColor>
 #include <QDate>
+#include <QLocale>
+
+namespace {
+
+struct ChildEntry
+{
+    ModelItemType type = ModelItemType::Service;
+    int serviceIndex = -1;
+    QString protocol;
+    QVector<ShareInfo> shares;
+};
+
+QString normalizedShareProtocol(const ShareInfo &sh)
+{
+    const QString p = sh.protocol.trimmed().toUpper();
+    return p.isEmpty() ? QStringLiteral("SMB") : p;
+}
+
+int owningServiceIndexForProtocol(const QVector<ServiceInfo> &services, const QString &proto)
+{
+    auto findPort = [&services](quint16 port) -> int {
+        for (int i = 0; i < services.size(); ++i) {
+            if (services.at(i).port == port)
+                return i;
+        }
+        return -1;
+    };
+
+    if (proto == QLatin1String("SMB")) {
+        const int p445 = findPort(445);
+        return p445 >= 0 ? p445 : findPort(139);
+    }
+    if (proto == QLatin1String("NFS")) {
+        const int p2049 = findPort(2049);
+        return p2049 >= 0 ? p2049 : findPort(111);
+    }
+    if (proto == QLatin1String("FTP")) {
+        return findPort(21);
+    }
+    return -1;
+}
+
+QVector<ChildEntry> buildChildEntries(const HostInfo &h)
+{
+    QVector<ChildEntry> entries;
+    entries.reserve(h.services.size() + 3);
+
+    // Group shares by owning service index, preserving share order within each group.
+    QHash<int, QVector<ShareInfo>> attachedByService;
+    QHash<int, QString> protocolByService;
+    QVector<QString> unattachedOrder;
+    QHash<QString, QVector<ShareInfo>> unattachedByProtocol;
+
+    for (const ShareInfo &sh : h.shares) {
+        const QString proto = normalizedShareProtocol(sh);
+        const int svcIdx = owningServiceIndexForProtocol(h.services, proto);
+        if (svcIdx >= 0) {
+            attachedByService[svcIdx].append(sh);
+            if (!protocolByService.contains(svcIdx))
+                protocolByService.insert(svcIdx, proto);
+        } else {
+            if (!unattachedByProtocol.contains(proto))
+                unattachedOrder.append(proto);
+            unattachedByProtocol[proto].append(sh);
+        }
+    }
+
+    for (int i = 0; i < h.services.size(); ++i) {
+        ChildEntry svcEntry;
+        svcEntry.type = ModelItemType::Service;
+        svcEntry.serviceIndex = i;
+        entries.append(svcEntry);
+
+        const auto it = attachedByService.constFind(i);
+        if (it != attachedByService.constEnd() && !it.value().isEmpty()) {
+            ChildEntry grpEntry;
+            grpEntry.type = ModelItemType::ShareGroup;
+            grpEntry.serviceIndex = i;
+            grpEntry.protocol = protocolByService.value(i);
+            grpEntry.shares = it.value();
+            entries.append(grpEntry);
+        }
+    }
+
+    for (const QString &proto : unattachedOrder) {
+        ChildEntry grpEntry;
+        grpEntry.type = ModelItemType::ShareGroup;
+        grpEntry.serviceIndex = -1;
+        grpEntry.protocol = proto;
+        grpEntry.shares = unattachedByProtocol.value(proto);
+        entries.append(grpEntry);
+    }
+
+    return entries;
+}
+
+} // namespace
 
 ResultsModel::ResultsModel(QObject *parent)
     : QAbstractItemModel(parent)
@@ -28,7 +125,7 @@ QModelIndex ResultsModel::index(int row, int column, const QModelIndex &parent) 
         const int hostIdx = parent.row();
         if (hostIdx >= 0 && hostIdx < m_hosts.size()) {
             const HostInfo &h = m_hosts.at(hostIdx);
-            const int totalChildren = h.services.size() + h.shares.size();
+            const int totalChildren = buildChildEntries(h).size();
             if (row < totalChildren) {
                 return createIndex(row, column, quintptr(hostIdx + 1));
             }
@@ -63,7 +160,7 @@ int ResultsModel::rowCount(const QModelIndex &parent) const
         const int hostIdx = parent.row();
         if (hostIdx >= 0 && hostIdx < m_hosts.size()) {
             const HostInfo &h = m_hosts.at(hostIdx);
-            return h.services.size() + h.shares.size();
+            return buildChildEntries(h).size();
         }
     }
 
@@ -234,10 +331,15 @@ QVariant ResultsModel::data(const QModelIndex &index, int role) const
         return QVariant();
 
     const HostInfo &h = m_hosts.at(hostIdx);
+    const QVector<ChildEntry> children = buildChildEntries(h);
     const int childRow = index.row();
+    if (childRow < 0 || childRow >= children.size())
+        return QVariant();
 
-    if (childRow < h.services.size()) {
-        const ServiceInfo &svc = h.services.at(childRow);
+    const ChildEntry &entry = children.at(childRow);
+
+    if (entry.type == ModelItemType::Service) {
+        const ServiceInfo &svc = h.services.at(entry.serviceIndex);
 
         if (role == ItemTypeRole)
             return static_cast<int>(ModelItemType::Service);
@@ -256,7 +358,7 @@ QVariant ResultsModel::data(const QModelIndex &index, int role) const
             case 22:   return AppIcons::ssh();
             case 23:   return AppIcons::telnet();
             case 21:   return AppIcons::ftp();
-            case 139: case 445: return AppIcons::sharedFolder();
+            case 111: case 139: case 445: case 2049: return AppIcons::sharedFolder();
             case 5900: return AppIcons::vnc();
             case 631: case 9100: return AppIcons::printer();
             default:   return AppIcons::network();
@@ -282,42 +384,31 @@ QVariant ResultsModel::data(const QModelIndex &index, int role) const
         return QVariant();
     }
 
-    // Share
-    const int shareIdx = childRow - h.services.size();
-    if (shareIdx >= 0 && shareIdx < h.shares.size()) {
-        const ShareInfo &sh = h.shares.at(shareIdx);
-
+    // Grouped horizontal button row of shares/exports/folders belonging to a protocol
+    if (entry.type == ModelItemType::ShareGroup) {
         if (role == ItemTypeRole)
-            return static_cast<int>(ModelItemType::Share);
+            return static_cast<int>(ModelItemType::ShareGroup);
+
+        if (role == ShareListRole)
+            return QVariant::fromValue(entry.shares);
+
+        if (role == ShareProtocolRole)
+            return entry.protocol;
 
         if (role == ShareNameRole)
-            return sh.name;
+            return entry.shares.isEmpty() ? QString() : entry.shares.first().name;
 
         if (role == HostInfoRole)
             return QVariant::fromValue(h);
 
-        if (role == Qt::DecorationRole && index.column() == ColName) {
-            return sh.printer ? AppIcons::printer() : AppIcons::sharedFolder();
-        }
-
-        if (role == Qt::DisplayRole) {
-            if (index.column() == ColName) {
-                return sh.printer ? tr("Shared Printer: %1").arg(sh.name)
-                                  : tr("Shared Folder: %1").arg(sh.name);
+        if (role == Qt::DisplayRole || role == Qt::AccessibleTextRole) {
+            if (index.column() == ColStatus) {
+                QStringList names;
+                names.reserve(entry.shares.size());
+                for (const ShareInfo &sh : entry.shares)
+                    names.append(sh.name);
+                return names.join(QStringLiteral(", "));
             }
-            if (index.column() == ColIp) {
-                return sh.remark;
-            }
-        }
-
-        if (role == Qt::AccessibleTextRole) {
-            const QString shareLabel = sh.printer
-                ? tr("Shared Printer: %1").arg(sh.name)
-                : tr("Shared Folder: %1").arg(sh.name);
-            if (index.column() == ColStatus || index.column() == ColName)
-                return sh.remark.isEmpty() ? shareLabel : QStringLiteral("%1 (%2)").arg(shareLabel, sh.remark);
-            if (index.column() == ColIp)
-                return sh.remark;
         }
         return QVariant();
     }
@@ -368,8 +459,8 @@ void ResultsModel::addOrUpdateHost(const HostInfo &host)
         }
 
         const QModelIndex parentIdx = index(i, 0);
-        const int oldChildren = prev.services.size() + prev.shares.size();
-        const int newChildren = merged.services.size() + merged.shares.size();
+        const int oldChildren = buildChildEntries(prev).size();
+        const int newChildren = buildChildEntries(merged).size();
 
         if (oldChildren > 0) {
             beginRemoveRows(parentIdx, 0, oldChildren - 1);
@@ -451,7 +542,7 @@ void ResultsModel::retranslate()
     if (!m_hosts.isEmpty()) {
         emit dataChanged(index(0, 0), index(m_hosts.size() - 1, ColCount - 1));
         for (int i = 0; i < m_hosts.size(); ++i) {
-            const int childCount = m_hosts.at(i).services.size() + m_hosts.at(i).shares.size();
+            const int childCount = buildChildEntries(m_hosts.at(i)).size();
             if (childCount > 0) {
                 const QModelIndex parentIdx = index(i, 0);
                 emit dataChanged(index(0, 0, parentIdx), index(childCount - 1, ColCount - 1, parentIdx));

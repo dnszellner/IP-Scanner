@@ -9,6 +9,7 @@
 #include "NetworkInfo.h"
 #include "OuiDatabase.h"
 #include "SettingsDialog.h"
+#include "ShareButtonsDelegate.h"
 #include "ShutdownDialog.h"
 #include "ThemeManager.h"
 #include "WakeOnLan.h"
@@ -36,6 +37,31 @@
 
 namespace {
 
+void syncShareGroupSpans(QTreeView *tree, const QAbstractItemModel *proxy, const QModelIndex &hostProxyIdx)
+{
+    if (!tree || !proxy || !hostProxyIdx.isValid())
+        return;
+    const int childCount = proxy->rowCount(hostProxyIdx);
+    for (int r = 0; r < childCount; ++r) {
+        const QModelIndex childIdx = proxy->index(r, 0, hostProxyIdx);
+        const bool isGroup = childIdx.data(ResultsModel::ItemTypeRole).toInt()
+            == static_cast<int>(ModelItemType::ShareGroup);
+        tree->setFirstColumnSpanned(r, hostProxyIdx, isGroup);
+    }
+}
+
+void syncAllShareGroupSpans(QTreeView *tree, const QAbstractItemModel *proxy)
+{
+    if (!tree || !proxy)
+        return;
+    const int rows = proxy->rowCount();
+    for (int r = 0; r < rows; ++r) {
+        const QModelIndex hostIdx = proxy->index(r, 0);
+        if (tree->isExpanded(hostIdx))
+            syncShareGroupSpans(tree, proxy, hostIdx);
+    }
+}
+
 /// Shared look and behaviour of the host trees (Results and Favorites tabs).
 void configureHostTree(QTreeView *tree, HostFilterProxy *proxy)
 {
@@ -45,6 +71,7 @@ void configureHostTree(QTreeView *tree, HostFilterProxy *proxy)
     tree->setSortingEnabled(true);
     tree->setAllColumnsShowFocus(true);
     tree->setExpandsOnDoubleClick(false);
+    tree->setMouseTracking(true);
     tree->setContextMenuPolicy(Qt::CustomContextMenu);
 
     QHeaderView *header = tree->header();
@@ -59,6 +86,23 @@ void configureHostTree(QTreeView *tree, HostFilterProxy *proxy)
     header->resizeSection(ResultsModel::ColComments, 180);
 
     tree->sortByColumn(ResultsModel::ColIp, Qt::AscendingOrder);
+
+    QObject::connect(tree, &QTreeView::expanded, tree, [tree, proxy](const QModelIndex &idx) {
+        syncShareGroupSpans(tree, proxy, idx);
+    });
+    QObject::connect(proxy, &QAbstractItemModel::rowsInserted, tree, [tree, proxy](const QModelIndex &parent, int, int) {
+        if (parent.isValid())
+            syncShareGroupSpans(tree, proxy, parent);
+    });
+    QObject::connect(proxy, &QAbstractItemModel::modelReset, tree, [tree, proxy]() {
+        syncAllShareGroupSpans(tree, proxy);
+    });
+    QObject::connect(proxy, &QAbstractItemModel::layoutChanged, tree, [tree, proxy]() {
+        syncAllShareGroupSpans(tree, proxy);
+    });
+    QObject::connect(header, &QHeaderView::sectionResized, tree, [tree]() {
+        tree->doItemsLayout();
+    });
 }
 
 void enrichHostMetadata(HostInfo &h)
@@ -221,6 +265,9 @@ void MainWindow::setupUi()
     m_resultsProxy = new HostFilterProxy(this);
     m_resultsProxy->setSourceModel(m_resultsModel);
     configureHostTree(m_resultsTree, m_resultsProxy);
+    auto *resDelegate = new ShareButtonsDelegate(m_resultsTree);
+    m_resultsTree->setItemDelegate(resDelegate);
+    connect(resDelegate, &ShareButtonsDelegate::shareClicked, this, &MainWindow::onShareButtonClicked);
 
     connect(m_resultsTree, &QTreeView::doubleClicked, this, &MainWindow::onTreeDoubleClicked);
     connect(m_resultsTree, &QTreeView::customContextMenuRequested, this, &MainWindow::onTreeContextMenu);
@@ -233,6 +280,9 @@ void MainWindow::setupUi()
     m_favoritesProxy = new HostFilterProxy(this);
     m_favoritesProxy->setSourceModel(m_favoritesModel);
     configureHostTree(m_favoritesTree, m_favoritesProxy);
+    auto *favDelegate = new ShareButtonsDelegate(m_favoritesTree);
+    m_favoritesTree->setItemDelegate(favDelegate);
+    connect(favDelegate, &ShareButtonsDelegate::shareClicked, this, &MainWindow::onShareButtonClicked);
 
     connect(m_favoritesTree, &QTreeView::doubleClicked, this, &MainWindow::onTreeDoubleClicked);
     connect(m_favoritesTree, &QTreeView::customContextMenuRequested, this, &MainWindow::onTreeContextMenu);
@@ -531,6 +581,10 @@ void MainWindow::resizeEvent(QResizeEvent *event)
 {
     QMainWindow::resizeEvent(event);
     updateToolbarOverflow();
+    if (m_resultsTree)
+        m_resultsTree->doItemsLayout();
+    if (m_favoritesTree)
+        m_favoritesTree->doItemsLayout();
 }
 
 void MainWindow::changeEvent(QEvent *event)
@@ -1242,6 +1296,7 @@ void MainWindow::onTreeDoubleClicked(const QModelIndex &proxyIndex)
         case 80: case 8080: Launcher::openHttp(host.ip, port); return;
         case 443: case 8443: Launcher::openHttps(host.ip, port); return;
         case 21: Launcher::openFtp(host.ip, port); return;
+        case 139: case 445: Launcher::exploreShares(host.ip); return;
         case 3389:
             if (!Launcher::launchRdp(host.ip, port))
                 QMessageBox::warning(this, tr("Remote Desktop (RDP)"), tr("No compatible RDP client was found on this system."));
@@ -1262,7 +1317,11 @@ void MainWindow::onTreeDoubleClicked(const QModelIndex &proxyIndex)
         }
     }
 
-    // Double-clicked on a share
+    // ShareGroup button rows handle single-click on individual chips directly
+    if (itemType == static_cast<int>(ModelItemType::ShareGroup))
+        return;
+
+    // Double-clicked on a legacy single share row
     if (itemType == static_cast<int>(ModelItemType::Share)) {
         const QString shareName = srcIdx.data(ResultsModel::ShareNameRole).toString();
         Launcher::exploreShares(host.ip, shareName);
@@ -1273,6 +1332,21 @@ void MainWindow::onTreeDoubleClicked(const QModelIndex &proxyIndex)
     const QModelIndex rootProxyIdx = proxyIndex.siblingAtColumn(0);
     if (proxy->hasChildren(rootProxyIdx))
         tree->setExpanded(rootProxyIdx, !tree->isExpanded(rootProxyIdx));
+}
+
+void MainWindow::onShareButtonClicked(const HostInfo &host, const ShareInfo &share)
+{
+    if (host.ip == 0)
+        return;
+    if (Launcher::openShare(host.ip, share))
+        return;
+
+    if (share.protocol.compare(QLatin1String("NFS"), Qt::CaseInsensitive) == 0) {
+        const QString exportSpec = QStringLiteral("%1:%2").arg(host.ipString(), share.name);
+        QApplication::clipboard()->setText(exportSpec);
+        if (m_statusLabel)
+            m_statusLabel->setText(tr("Copied NFS export path to clipboard: %1").arg(exportSpec));
+    }
 }
 
 void MainWindow::onTreeContextMenu(const QPoint &pos)

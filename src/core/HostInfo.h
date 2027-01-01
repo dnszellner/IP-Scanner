@@ -29,16 +29,18 @@ struct ServiceInfo
     bool operator!=(const ServiceInfo &other) const { return !(*this == other); }
 };
 
-/// A shared folder or printer published via SMB.
+/// A shared folder, export, or printer published via SMB, NFS, or anonymous FTP.
 struct ShareInfo
 {
     QString name;
     QString remark;
     bool printer = false;
+    QString protocol = QStringLiteral("SMB"); ///< "SMB", "NFS", "FTP"
 
     bool operator==(const ShareInfo &other) const
     {
-        return name == other.name && remark == other.remark && printer == other.printer;
+        return name == other.name && remark == other.remark
+            && printer == other.printer && protocol == other.protocol;
     }
     bool operator!=(const ShareInfo &other) const { return !(*this == other); }
 };
@@ -80,4 +82,6 @@ struct HostInfo
     static HostInfo fromJson(const QJsonObject &obj);
 };
 
+Q_DECLARE_METATYPE(ShareInfo)
+Q_DECLARE_METATYPE(QVector<ShareInfo>)
 Q_DECLARE_METATYPE(HostInfo)

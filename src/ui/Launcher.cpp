@@ -126,6 +126,12 @@ static bool isDisallowedAssocExecutable(const QString &lowerFileName)
     return false;
 }
 
+static bool isNonTerminalSshHandler(const QString &lowerFileName)
+{
+    return lowerFileName == QLatin1String("winscp.exe")
+        || lowerFileName == QLatin1String("winscp.com");
+}
+
 /// Extracts and validates the executable path from a Windows registry command string (e.g. `"C:\Path\app.exe" "%1"`).
 static QString extractExecutableFromCommand(const QString &cmd)
 {
@@ -829,7 +835,10 @@ static bool openHostUrl(const QUrl &url)
         const bool isRemoteScheme = (scheme == QLatin1String("vnc")
                                      || scheme == QLatin1String("rdp")
                                      || scheme == QLatin1String("ssh")
-                                     || scheme == QLatin1String("telnet"));
+                                     || scheme == QLatin1String("telnet")
+                                     || scheme == QLatin1String("smb")
+                                     || scheme == QLatin1String("nfs")
+                                     || scheme == QLatin1String("ftp"));
         if (isRemoteScheme) {
             if (tryStartInstalled(QStringLiteral("xdg-open"), {url.toString()}))
                 return true;
@@ -1609,7 +1618,7 @@ QString Launcher::resolveAutoClientDescription(RemoteProtocol protocol)
         const QString assocSsh = queryWindowsAssocExecutable(QStringLiteral("ssh"));
         if (!assocSsh.isEmpty()) {
             const QString fileName = QFileInfo(assocSsh).fileName().toLower();
-            if (fileName != QLatin1String("ssh.exe"))
+            if (fileName != QLatin1String("ssh.exe") && !isNonTerminalSshHandler(fileName))
                 return QDir::toNativeSeparators(assocSsh);
         }
         const QString sshExe = findWindowsOpenSshExecutable();
@@ -1818,6 +1827,56 @@ bool Launcher::exploreShares(quint32 ip, const QString &shareName)
     url.setPath(safeShare.isEmpty() ? QStringLiteral("/") : QStringLiteral("/") + safeShare);
     return openHostUrl(url);
 #endif
+}
+
+bool Launcher::openShare(quint32 ip, const ShareInfo &share)
+{
+    const QString proto = share.protocol.trimmed().toUpper();
+    if (proto == QLatin1String("FTP")) {
+        QString cleanPath = share.name.trimmed();
+        if (cleanPath.contains(QLatin1String("..")))
+            return false;
+        while (cleanPath.startsWith(QLatin1Char('/')))
+            cleanPath.remove(0, 1);
+        for (const QChar &ch : cleanPath) {
+            if (ch.unicode() < 0x20 || ch == QLatin1Char('\\'))
+                return false;
+        }
+        QUrl url;
+        url.setScheme(QStringLiteral("ftp"));
+        url.setHost(ipToString(ip));
+        url.setPath(cleanPath.isEmpty() ? QStringLiteral("/") : QLatin1Char('/') + cleanPath);
+#ifdef Q_OS_WIN
+        return QDesktopServices::openUrl(url);
+#else
+        return openHostUrl(url);
+#endif
+    }
+
+    if (proto == QLatin1String("NFS")) {
+        QString cleanPath = share.name.trimmed();
+        if (cleanPath.isEmpty())
+            return false;
+        for (const QChar &ch : cleanPath) {
+            if (ch.unicode() < 0x20)
+                return false;
+        }
+        if (!cleanPath.startsWith(QLatin1Char('/')))
+            cleanPath.prepend(QLatin1Char('/'));
+        QUrl url;
+        url.setScheme(QStringLiteral("nfs"));
+        url.setHost(ipToString(ip));
+        url.setPath(cleanPath);
+#ifdef Q_OS_WIN
+        if (queryWindowsAssocExecutable(QStringLiteral("nfs")).isEmpty())
+            return false;
+        return QDesktopServices::openUrl(url);
+#else
+        return openHostUrl(url);
+#endif
+    }
+
+    return exploreShares(ip, share.name);
 }
 
 bool Launcher::openHttp(quint32 ip, quint16 port)
@@ -2140,7 +2199,7 @@ bool Launcher::launchSsh(quint32 ip, quint16 port, const QString &user)
         if (fileName.contains(QLatin1String("putty")) || fileName.contains(QLatin1String("kitty"))) {
             return QProcess::startDetached(assocSsh, {QStringLiteral("-ssh"), QStringLiteral("-P"), QString::number(port), target});
         }
-        if (fileName != QLatin1String("ssh.exe")) {
+        if (fileName != QLatin1String("ssh.exe") && !isNonTerminalSshHandler(fileName)) {
             const QString sshUri = (port == 22)
                 ? QStringLiteral("ssh://%1").arg(target)
                 : QStringLiteral("ssh://%1:%2").arg(target).arg(port);

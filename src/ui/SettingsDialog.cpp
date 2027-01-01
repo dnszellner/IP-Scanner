@@ -390,7 +390,7 @@ SettingsDialog::SettingsDialog(const ScanOptions &options,
     m_portScanCheck->setChecked(m_options.enablePortScan);
     protoBoxLayout->addWidget(m_portScanCheck);
 
-    m_sharesCheck = new QCheckBox(tr("Enumerate Shared Folders and Printers (SMB)"), protoBox);
+    m_sharesCheck = new QCheckBox(tr("Enumerate Network Shares (SMB, NFS && Anonymous FTP)"), protoBox);
     m_sharesCheck->setChecked(m_options.enableShares);
     m_sharesCheck->setToolTip(tr("On Windows, SMB share enumeration uses your Windows user context. Only enable this on trusted networks."));
     protoBoxLayout->addWidget(m_sharesCheck);

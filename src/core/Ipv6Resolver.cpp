@@ -7,6 +7,7 @@
 #include <QAbstractSocket>
 #include <QElapsedTimer>
 #include <QEventLoop>
+#include <QFileInfo>
 #include <QHostAddress>
 #include <QHostInfo>
 #include <QMutex>
@@ -14,6 +15,8 @@
 #include <QNetworkAddressEntry>
 #include <QNetworkInterface>
 #include <QProcess>
+#include <QProcessEnvironment>
+#include <QStandardPaths>
 #include <QTimer>
 #include <algorithm>
 #include <memory>
@@ -71,6 +74,65 @@ bool isMulticast(const Q_IPV6ADDR &bytes)
     return bytes[0] == 0xFF;
 }
 
+#ifndef Q_OS_WIN
+QProcessEnvironment sanitizedLinuxEnv()
+{
+    QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
+    const QString appDir = env.value(QStringLiteral("APPDIR"));
+    if (!appDir.isEmpty()) {
+        auto stripPrefix = [&env, &appDir](const QString &var) {
+            const QString val = env.value(var);
+            if (val.isEmpty())
+                return;
+            QStringList kept;
+            for (const QString &part : val.split(QLatin1Char(':'), Qt::SkipEmptyParts)) {
+                if (!part.startsWith(appDir))
+                    kept.append(part);
+            }
+            if (kept.isEmpty())
+                env.remove(var);
+            else
+                env.insert(var, kept.join(QLatin1Char(':')));
+        };
+        stripPrefix(QStringLiteral("LD_LIBRARY_PATH"));
+        stripPrefix(QStringLiteral("QT_PLUGIN_PATH"));
+        env.remove(QStringLiteral("APPIMAGE"));
+        env.remove(QStringLiteral("APPDIR"));
+        env.remove(QStringLiteral("OWD"));
+    }
+    return env;
+}
+
+QString findLinuxTool(const QString &name, const QStringList &fallbacks)
+{
+    const QString inPath = QStandardPaths::findExecutable(name);
+    if (!inPath.isEmpty())
+        return inPath;
+    for (const QString &path : fallbacks) {
+        if (QFileInfo::exists(path))
+            return path;
+    }
+    return name;
+}
+
+void startLinuxHostTool(QProcess &proc, const QString &tool, const QStringList &args, const QStringList &fallbacks)
+{
+    proc.setProcessEnvironment(sanitizedLinuxEnv());
+    if (QFileInfo::exists(QStringLiteral("/.flatpak-info"))) {
+        QString spawner = QStandardPaths::findExecutable(QStringLiteral("flatpak-spawn"));
+        if (spawner.isEmpty() && QFileInfo::exists(QStringLiteral("/usr/bin/flatpak-spawn")))
+            spawner = QStringLiteral("/usr/bin/flatpak-spawn");
+        if (spawner.isEmpty())
+            spawner = QStringLiteral("flatpak-spawn");
+        QStringList spawnArgs = {QStringLiteral("--host"), tool};
+        spawnArgs.append(args);
+        proc.start(spawner, spawnArgs);
+    } else {
+        proc.start(findLinuxTool(tool, fallbacks), args);
+    }
+}
+#endif
+
 QHash<QString, QStringList> readOsNdpTable()
 {
     QHash<QString, QStringList> result;
@@ -116,7 +178,10 @@ QHash<QString, QStringList> readOsNdpTable()
     }
 #else
     QProcess proc;
-    proc.start(QStringLiteral("ip"), QStringList{QStringLiteral("-6"), QStringLiteral("neigh"), QStringLiteral("show")});
+    startLinuxHostTool(proc,
+                       QStringLiteral("ip"),
+                       QStringList{QStringLiteral("-6"), QStringLiteral("neigh"), QStringLiteral("show")},
+                       QStringList{QStringLiteral("/usr/sbin/ip"), QStringLiteral("/sbin/ip")});
     if (proc.waitForFinished(1500) && proc.exitStatus() == QProcess::NormalExit && proc.exitCode() == 0) {
         result = Ipv6Resolver::parseLinuxIpNeighOutput(proc.readAllStandardOutput());
     }
@@ -314,12 +379,14 @@ void runBoundedMulticastPings()
         const QString name = iface.name();
         if (name.isEmpty())
             continue;
-        proc->start(QStringLiteral("ping"),
-                    QStringList{QStringLiteral("-6"),
-                                QStringLiteral("-c"), QStringLiteral("1"),
-                                QStringLiteral("-W"), QStringLiteral("1"),
-                                QStringLiteral("-I"), name,
-                                QStringLiteral("ff02::1")});
+        startLinuxHostTool(*proc,
+                           QStringLiteral("ping"),
+                           QStringList{QStringLiteral("-6"),
+                                       QStringLiteral("-c"), QStringLiteral("1"),
+                                       QStringLiteral("-W"), QStringLiteral("1"),
+                                       QStringLiteral("-I"), name,
+                                       QStringLiteral("ff02::1")},
+                           QStringList{QStringLiteral("/usr/bin/ping"), QStringLiteral("/bin/ping")});
 #endif
         procs.push_back(std::move(proc));
     }

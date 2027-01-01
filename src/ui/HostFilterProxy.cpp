@@ -86,7 +86,8 @@ bool HostFilterProxy::filterAcceptsRow(int sourceRow, const QModelIndex &sourceP
         }
         for (const ShareInfo &sh : host.shares) {
             if (sh.name.contains(m_searchText, Qt::CaseInsensitive) ||
-                sh.remark.contains(m_searchText, Qt::CaseInsensitive))
+                sh.remark.contains(m_searchText, Qt::CaseInsensitive) ||
+                sh.protocol.contains(m_searchText, Qt::CaseInsensitive))
                 return true;
         }
 
@@ -98,6 +99,14 @@ bool HostFilterProxy::filterAcceptsRow(int sourceRow, const QModelIndex &sourceP
 
 bool HostFilterProxy::lessThan(const QModelIndex &sourceLeft, const QModelIndex &sourceRight) const
 {
+    // Preserve exact source ordering for child rows so each ShareGroup row
+    // always stays immediately beneath its owning Service row regardless of sort direction.
+    if (sourceLeft.parent().isValid() && sourceRight.parent().isValid()) {
+        return (sortOrder() == Qt::AscendingOrder)
+            ? (sourceLeft.row() < sourceRight.row())
+            : (sourceLeft.row() > sourceRight.row());
+    }
+
     // Semantic status sorting: Local < Alive (by RTT ms) < Dead (by lastSeen desc) < Unknown
     if (sourceLeft.column() == ResultsModel::ColStatus &&
         !sourceLeft.parent().isValid() && !sourceRight.parent().isValid()) {

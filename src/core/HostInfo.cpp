@@ -178,6 +178,7 @@ QJsonObject HostInfo::toJson() const
         so.insert(QStringLiteral("name"), s.name);
         so.insert(QStringLiteral("remark"), s.remark);
         so.insert(QStringLiteral("printer"), s.printer);
+        so.insert(QStringLiteral("protocol"), s.protocol.isEmpty() ? QStringLiteral("SMB") : s.protocol);
         sh.append(so);
     }
     o.insert(QStringLiteral("shares"), sh);
@@ -232,9 +233,11 @@ HostInfo HostInfo::fromJson(const QJsonObject &o)
     for (int i = 0; i < maxShares; ++i) {
         const QJsonObject so = sh.at(i).toObject();
         ShareInfo s;
-        s.name = sanitizeNetworkText(so.value(QStringLiteral("name")).toString(), 80);
+        s.name = sanitizeNetworkText(so.value(QStringLiteral("name")).toString(), 160);
         s.remark = sanitizeNetworkText(so.value(QStringLiteral("remark")).toString(), 256);
         s.printer = so.value(QStringLiteral("printer")).toBool();
+        const QString proto = sanitizeNetworkText(so.value(QStringLiteral("protocol")).toString(), 16).toUpper();
+        s.protocol = proto.isEmpty() ? QStringLiteral("SMB") : proto;
         if (!s.name.isEmpty())
             h.shares.append(s);
     }

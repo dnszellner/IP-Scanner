@@ -70,6 +70,7 @@ private slots:
 
     // Context menu & launcher actions
     void onTreeDoubleClicked(const QModelIndex &proxyIndex);
+    void onShareButtonClicked(const HostInfo &host, const ShareInfo &share);
     void onTreeContextMenu(const QPoint &pos);
     void onAddFavorite();
     void onRemoveFavorite();

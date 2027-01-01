@@ -78,6 +78,7 @@ public:
     static QStringList parseDesktopExecLine(const QString &execValue);
 
     static bool exploreShares(quint32 ip, const QString &shareName = QString());
+    static bool openShare(quint32 ip, const ShareInfo &share);
     static bool openHttp(quint32 ip, quint16 port = 80);
     static bool openHttps(quint32 ip, quint16 port = 443);
     static bool openFtp(quint32 ip, quint16 port = 21);
